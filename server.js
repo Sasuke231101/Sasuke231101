@@ -15,11 +15,15 @@ const { bestMove } = require('./engine');
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 
+// Contraseña admin: variable de entorno, o archivo .admin-password (se crea solo la primera vez).
+const PW_FILE = path.join(__dirname, '.admin-password');
 let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 if (!ADMIN_PASSWORD) {
-  ADMIN_PASSWORD = crypto.randomBytes(6).toString('hex');
-  console.log(`\n[admin] No hay ADMIN_PASSWORD definida. Contraseña temporal: ${ADMIN_PASSWORD}`);
-  console.log('[admin] Define ADMIN_PASSWORD como variable de entorno para fijarla.\n');
+  try { ADMIN_PASSWORD = fs.readFileSync(PW_FILE, 'utf8').trim(); } catch {}
+  if (!ADMIN_PASSWORD) {
+    ADMIN_PASSWORD = crypto.randomBytes(5).toString('hex');
+    try { fs.writeFileSync(PW_FILE, ADMIN_PASSWORD + '\n', { mode: 0o600 }); } catch {}
+  }
 }
 
 /* ---------------- HTTP estático ---------------- */
@@ -463,4 +467,12 @@ setInterval(() => {
   }
 }, 30_000);
 
-server.listen(PORT, () => console.log(`Ajedrez en http://localhost:${PORT}  (admin: /admin)`));
+server.listen(PORT, () => {
+  const lan = Object.values(require('os').networkInterfaces()).flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  console.log('\n  ♞ Ajedrez listo');
+  console.log(`  Jugar:   http://localhost:${PORT}`);
+  lan.forEach((ip) => console.log(`  En tu red (otro dispositivo): http://${ip}:${PORT}`));
+  console.log(`  Admin:   http://localhost:${PORT}/admin   contraseña: ${ADMIN_PASSWORD}`);
+  console.log('  (cambia la contraseña con ADMIN_PASSWORD o editando .admin-password)\n');
+});

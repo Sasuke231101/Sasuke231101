@@ -1,21 +1,11 @@
 # Ajedrez multijugador
 
-Ajedrez en tiempo real con salas por código, chat de texto, chat de voz (WebRTC) y panel de administración.
-
-## Ejecutar
 ```
 npm install
-ADMIN_PASSWORD='tu-clave-secreta' npm start     # http://localhost:3000
+npm start
 ```
-- Jugadores: `/` → crear sala → enviar el código (o el enlace) al rival.
-- Admin (solo tú): `/admin` con tu `ADMIN_PASSWORD`. Si no la defines, se imprime una temporal en consola.
+Eso es todo. La consola muestra los enlaces y tu contraseña de admin (se guarda sola en `.admin-password`; también puedes fijarla con `ADMIN_PASSWORD`).
 
-## Panel admin (invisible para el rival)
-Mejor jugada (motor propio), jugarla por ti, piloto automático, pista automática, deshacer jugadas,
-teletransportar cualquier pieza, cambiar turno, cargar FEN, otorgar victoria, ver/espiar/cerrar cualquier sala.
-Todo se valida en el servidor con tu sesión de admin; el rival no recibe ninguna señal de ello.
-
-## Voz
-El audio va directo entre navegadores (WebRTC, STUN de Google). El micrófono exige HTTPS (o localhost).
-Detrás de redes muy restrictivas haría falta un servidor TURN. Para desplegar con HTTPS usa un proxy
-(Caddy/nginx/Render/Fly) delante; el cliente usa `wss://` automáticamente.
+- **Jugar:** abre `/`, escribe tu nombre, Enter → sala creada. Pulsa el código para copiar el enlace y envíaselo al rival; al abrirlo entra directo.
+- **Admin (solo tú):** `/admin`. Recuerda la contraseña en tu navegador. Trampas: mejor jugada, jugarla por ti, piloto automático, deshacer, teletransportar piezas, cambiar turno, FEN, dar victoria, espiar/cerrar salas. El rival no ve nada de esto.
+- **Voz:** botón "Activar voz" (ambos). Requiere HTTPS o localhost; para jugar por internet despliega detrás de HTTPS (Render, Fly, Caddy…).

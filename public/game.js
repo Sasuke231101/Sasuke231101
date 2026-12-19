@@ -15,12 +15,13 @@ function connect() {
     retry = 0;
     if (ADMIN && adminPass) send({ type: 'admin_login', password: adminPass });
     if (session) send({ type: 'join', code: session.code, token: session.token, name: $('name').value });
+    else if (window.autoJoin) { window.autoJoin = false; send({ type: 'join', code: qRoom, name: savedName }); }
   };
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   ws.onclose = () => setTimeout(connect, Math.min(5000, 500 * ++retry));
 }
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
-let adminPass = '';
+let adminPass = ADMIN ? (localStorage.getItem('chess-admin-pw') || '') : '';
 
 function handle(m) {
   switch (m.type) {
@@ -39,8 +40,8 @@ function handle(m) {
     case 'closed': flash(m.reason); exitRoom(); break;
     case 'rtc': onRtc(m.data); break;
     case 'admin_login':
-      if (m.ok) { adminOK = true; $('adminLogin').classList.add('hidden'); if (!state) $('lobby').classList.remove('hidden'); }
-      else { adminPass = ''; $('aErr').textContent = m.error; }
+      if (m.ok) { adminOK = true; localStorage.setItem('chess-admin-pw', adminPass); $('adminLogin').classList.add('hidden'); if (!state) $('lobby').classList.remove('hidden'); }
+      else { adminPass = ''; localStorage.removeItem('chess-admin-pw'); $('aErr').textContent = m.error; }
       break;
     case 'admin_rooms': rooms = m.rooms; renderRooms(); break;
     case 'admin_hint':
@@ -170,9 +171,17 @@ $('name').value = savedName;
 const getName = () => { const n = $('name').value.trim() || 'Jugador'; localStorage.setItem('chess-name', n); return n; };
 $('createBtn').onclick = () => { session = null; send({ type: 'create', name: getName(), color: $('colorPick').value }); };
 $('joinBtn').onclick = () => { session = null; send({ type: 'join', code: $('codeIn').value.trim(), name: getName() }); };
+$('name').onkeydown = (e) => { if (e.key === 'Enter') ($('codeIn').value.trim() ? $('joinBtn') : $('createBtn')).click(); };
 $('codeIn').onkeydown = (e) => { if (e.key === 'Enter') $('joinBtn').click(); };
 const qRoom = new URLSearchParams(location.search).get('room');
-if (qRoom) $('codeIn').value = qRoom.toUpperCase();
+if (qRoom) {
+  $('codeIn').value = qRoom.toUpperCase();
+  $('createBtn').parentElement.classList.add('hidden');
+  $('lobbyErr').style.color = 'var(--acc)'; $('lobbyErr').textContent = 'Te invitaron a la sala ' + qRoom.toUpperCase() + ': escribe tu nombre y pulsa Entrar';
+  $('name').focus();
+  if (savedName && !ADMIN) window.autoJoin = true;
+}
+$('roomCode').onclick = () => $('copyBtn').click();
 $('copyBtn').onclick = () => {
   const url = location.origin + '/?room=' + $('roomCode').textContent;
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => flash('Enlace copiado'), () => prompt('Copia el enlace:', url));
