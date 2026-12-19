@@ -40,6 +40,7 @@ App.onRender = () => {
 };
 function showEval(mv) {
   if (!mv) return;
+  App.setEval(mv.eval);
   const e = mv.eval, txt = e.kind === 'mate' ? `Mate en ${Math.abs(e.v)} (${e.v > 0 ? 'blancas' : 'negras'})` : `${e.v >= 0 ? '+' : ''}${(e.v / 100).toFixed(2)}`;
   $a('evalBox').textContent = 'Evaluación (blancas): ' + txt + (mv.pv && mv.pv.length ? ' · ' + mv.pv.slice(0, 4).join(' ') : '');
 }

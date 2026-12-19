@@ -135,3 +135,21 @@ test('admin: piloto automático juega por el admin', async () => {
   const b = await client(); b.tx({ type: 'join', code, name: 'Rival' }); await sl(4000);
   assert.ok(b.last('state').log.length >= 1, 'el piloto automático movió');
 });
+
+test('deshacer pedido, abortar, rechazar y tiempos por jugada', async () => {
+  const { a, b } = await pair();
+  a.tx({ type: 'abort' }); await sl(60); assert.equal(a.last('state').result.reason, 'Partida abortada');
+  const p = await pair();
+  p.a.tx({ type: 'move', from: 'e2', to: 'e4' }); await sl(60);
+  assert.equal(p.a.last('state').times.length, 1);
+  p.a.tx({ type: 'takeback' }); await sl(60); assert.equal(p.b.last('state').takebackOffer, 'w');
+  p.b.tx({ type: 'decline' }); await sl(60); assert.equal(p.a.last('state').takebackOffer, null);
+  p.a.tx({ type: 'takeback' }); await sl(60); p.b.tx({ type: 'takeback' }); await sl(80);
+  assert.deepEqual(p.a.last('state').log, []); assert.equal(p.a.last('state').turn, 'w');
+  p.a.tx({ type: 'move', from: 'd2', to: 'd4' }); await sl(60); p.b.tx({ type: 'move', from: 'd7', to: 'd5' }); await sl(60);
+  p.a.tx({ type: 'abort' }); await sl(60); assert.equal(p.a.last('state').status, 'playing', 'no se puede abortar tras 2 jugadas');
+  p.a.tx({ type: 'analyze', ply: 1 }); await sl(800); assert.equal(p.a.last('analysis'), undefined, 'análisis solo al terminar');
+  p.b.tx({ type: 'resign' }); await sl(60);
+  p.a.tx({ type: 'analyze', ply: 1 }); await sl(1500);
+  const an = p.a.last('analysis'); assert.ok(an && an.move && an.ply === 1);
+});

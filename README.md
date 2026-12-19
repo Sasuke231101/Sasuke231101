@@ -12,6 +12,9 @@ La consola muestra los enlaces y tu contraseña de admin (se guarda en `.admin-p
 - Arrastra las piezas o toca origen/destino. Sonidos, 4 temas de tablero, girar tablero, material capturado. Funciona en móvil.
 - **Voz**: "Activar voz" (ambos). Requiere HTTPS o localhost. Para redes restrictivas define un servidor TURN: `TURN_URL`, `TURN_USER`, `TURN_PASS`.
 
+## Funciones tipo plataforma de ajedrez
+Premovimientos (clic derecho los cancela), flechas y marcas con clic derecho, revisión de jugadas (⏮ ◀ ▶ ⏭ o flechas del teclado), notación con figuras y tiempo por jugada, nombre de la apertura, pedir deshacer, rechazar ofertas, abortar al inicio, análisis con Stockfish y barra de evaluación al terminar la partida, panel de ajustes (tablero, piezas, coordenadas, jugadas legales, coronar a dama, sonidos), chat plegable, ficha de información de la sala.
+
 ## Admin (`/admin`, solo tú)
 Motor **Stockfish** (proceso aparte): mejor jugada con flecha y evaluación, jugarla por ti, pista automática, piloto automático con fuerza ajustable (≈1300–3200 ELO, para parecer humano), deshacer, teletransportar piezas, cambiar turno, FEN, ±30 s de reloj, dar victoria, espiar/cerrar salas. Atajos: `H` pista, `P` jugar, `U` deshacer, `T` teletransporte. El rival no ve nada de esto y cada comando se valida en el servidor.
 

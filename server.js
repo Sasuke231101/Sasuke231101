@@ -96,7 +96,7 @@ function createRoom(color, tcKey) {
   const tc = TIME_CONTROLS[tcKey] || null;
   const room = {
     code, chess: new Chess(), seats: { w: null, b: null }, hostColor: color,
-    snapshots: [], log: [], moves: [], lastMove: null, status: 'waiting', result: null, chat: [],
+    snapshots: [], log: [], moves: [], times: [], takebackOffer: null, lastMove: null, status: 'waiting', result: null, chat: [],
     spectators: new Set(), ghosts: new Set(), drawOffer: null, rematchOffer: null,
     tcKey: tc ? tcKey : 'none', tc: tc ? { base: tc[0] * 1000, inc: tc[1] * 1000 } : null,
     clock: tc ? { w: tc[0] * 1000, b: tc[0] * 1000 } : null, turnStart: 0,
@@ -110,9 +110,8 @@ function startIfReady(room) {
   if (room.status === 'waiting' && room.seats.w && room.seats.b) { room.status = 'playing'; room.turnStart = Date.now(); }
 }
 function chargeClock(room) { // descuenta el tiempo transcurrido al bando que mueve
-  if (!room.clock) return;
   const now = Date.now();
-  if (room.status === 'playing') room.clock[room.chess.turn()] -= now - room.turnStart;
+  if (room.clock && room.status === 'playing') room.clock[room.chess.turn()] -= now - room.turnStart;
   room.turnStart = now;
 }
 function liveClock(room) {
@@ -124,7 +123,7 @@ function liveClock(room) {
 
 function endGame(room, winner, reason) {
   chargeClock(room);
-  room.status = 'over'; room.result = { winner, reason }; room.drawOffer = null; room.rematchOffer = null;
+  room.status = 'over'; room.result = { winner, reason }; room.drawOffer = null; room.takebackOffer = null; room.rematchOffer = null;
 }
 function checkEnd(room) {
   const c = room.chess;
@@ -146,7 +145,7 @@ function stateFor(room, ws) {
   const color = ws.room === room && !ws.ghost && !ws.spectating ? ws.color : null;
   const s = {
     type: 'state', code: room.code, fen: c.fen(), turn: c.turn(), status: room.status,
-    result: room.result, log: room.log, moves: room.moves, fens: [...room.snapshots, c.fen()], lastMove: room.lastMove, check: c.inCheck(),
+    result: room.result, log: room.log, moves: room.moves, times: room.times, takebackOffer: room.takebackOffer, fens: [...room.snapshots, c.fen()], lastMove: room.lastMove, check: c.inCheck(),
     you: color, names: { w: room.seats.w && room.seats.w.name, b: room.seats.b && room.seats.b.name },
     online: { w: !!(room.seats.w && room.seats.w.ws), b: !!(room.seats.b && room.seats.b.ws) },
     offlineFor: { w: offlineFor(room.seats.w), b: offlineFor(room.seats.b) },
@@ -190,14 +189,15 @@ function playMove(room, color, from, to, promotion) {
   if (c.turn() !== color) return 'No es tu turno';
   if (!SQ.test(from) || !SQ.test(to)) return 'Jugada inválida';
   if (promotion && !/^[qrbn]$/.test(promotion)) promotion = 'q';
+  const spent = Date.now() - room.turnStart;
   chargeClock(room);
   if (room.clock && room.clock[color] <= 0) { endGame(room, color === 'w' ? 'b' : 'w', 'Tiempo agotado'); return null; }
   const before = c.fen();
   let mv;
   try { mv = c.move({ from, to, promotion: promotion || 'q' }); } catch { room.turnStart = Date.now(); return 'Jugada ilegal'; }
   if (room.clock) room.clock[color] += room.tc.inc;
-  room.snapshots.push(before); room.log.push(mv.san); room.moves.push({ from: mv.from, to: mv.to });
-  room.lastMove = { from: mv.from, to: mv.to }; room.drawOffer = null;
+  room.snapshots.push(before); room.log.push(mv.san); room.moves.push({ from: mv.from, to: mv.to }); room.times.push(Math.max(0, spent));
+  room.lastMove = { from: mv.from, to: mv.to }; room.drawOffer = null; room.takebackOffer = null;
   checkEnd(room);
   return null;
 }
@@ -231,7 +231,7 @@ function teleport(room, from, to, promotion) {
   room.snapshots.push(c.fen());
   c.load(newFen);
   room.log.push(`${piece.toUpperCase() === 'P' ? '' : piece.toUpperCase()}${from}→${to}`);
-  room.moves.push({ from, to }); room.lastMove = { from, to }; room.drawOffer = null;
+  room.moves.push({ from, to }); room.times.push(0); room.lastMove = { from, to }; room.drawOffer = null; room.takebackOffer = null;
   checkEnd(room);
   return null;
 }
@@ -287,7 +287,7 @@ async function adminAction(ws, msg) {
     case 'admin_undo': {
       const n = Math.min(4, Math.max(1, +msg.n || 1));
       if (!room.snapshots.length) return err('No hay jugadas que deshacer');
-      for (let i = 0; i < n && room.snapshots.length; i++) { c.load(room.snapshots.pop()); room.log.pop(); room.moves.pop(); }
+      for (let i = 0; i < n && room.snapshots.length; i++) { c.load(room.snapshots.pop()); room.log.pop(); room.moves.pop(); room.times.pop(); }
       room.lastMove = null; room.result = null; room.drawOffer = null;
       room.status = room.seats.w && room.seats.b ? 'playing' : 'waiting';
       room.turnStart = Date.now();
@@ -308,7 +308,7 @@ async function adminAction(ws, msg) {
     case 'admin_setfen': {
       const fen = String(msg.fen);
       try { new Chess().load(fen); } catch { return err('FEN inválido'); }
-      c.load(fen); room.snapshots = []; room.log = []; room.moves = []; room.lastMove = null; room.result = null;
+      c.load(fen); room.snapshots = []; room.log = []; room.moves = []; room.times = []; room.lastMove = null; room.result = null;
       room.status = 'waiting'; startIfReady(room); room.turnStart = Date.now();
       checkEnd(room);
       return broadcastState(room);
@@ -475,6 +475,43 @@ wss.on('connection', (ws, req) => {
           else room.drawOffer = ws.color;
           return broadcastState(room);
         }
+        case 'decline': {
+          const room = ws.room;
+          if (!room || !ws.color || ws.ghost || ws.spectating) return;
+          if (room.drawOffer && room.drawOffer !== ws.color) room.drawOffer = null;
+          if (room.takebackOffer && room.takebackOffer !== ws.color) room.takebackOffer = null;
+          return broadcastState(room);
+        }
+        case 'abort': {
+          const room = ws.room;
+          if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'playing' || room.log.length >= 2) return;
+          endGame(room, null, 'Partida abortada');
+          return broadcastState(room);
+        }
+        case 'takeback': {
+          const room = ws.room;
+          if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'playing') return;
+          if (room.takebackOffer && room.takebackOffer !== ws.color) { // aceptar: se deshace la última jugada del que lo pidió
+            const req = room.takebackOffer, c = room.chess;
+            const n = c.turn() === req ? 2 : 1;
+            if (room.snapshots.length >= n) {
+              for (let i = 0; i < n; i++) { c.load(room.snapshots.pop()); room.log.pop(); room.moves.pop(); room.times.pop(); }
+              room.lastMove = room.moves.length ? room.moves[room.moves.length - 1] : null;
+              room.turnStart = Date.now();
+            }
+            room.takebackOffer = null; room.drawOffer = null;
+          } else if (room.log.length) room.takebackOffer = ws.color;
+          return broadcastState(room);
+        }
+        case 'analyze': { // análisis tras la partida (para jugadores y espectadores)
+          const room = ws.room;
+          if (!room || (room.status !== 'over' && !ws.isAdmin)) return;
+          if (now - (ws.lastAna || 0) < 600) return; ws.lastAna = now;
+          const fens = [...room.snapshots, room.chess.fen()];
+          const ply = Math.max(0, Math.min(fens.length - 1, +msg.ply | 0));
+          const best = await analyze(fens[ply], { elo: 0, movetime: 700 });
+          return send(ws, { type: 'analysis', code: room.code, ply, fen: fens[ply], move: best });
+        }
         case 'claim': { // reclamar victoria si el rival lleva >60 s desconectado
           const room = ws.room;
           if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'playing') return;
@@ -486,7 +523,7 @@ wss.on('connection', (ws, req) => {
           const room = ws.room;
           if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'over') return;
           if (room.rematchOffer && room.rematchOffer !== ws.color) {
-            room.chess = new Chess(); room.snapshots = []; room.log = []; room.moves = []; room.lastMove = null;
+            room.chess = new Chess(); room.snapshots = []; room.log = []; room.moves = []; room.times = []; room.lastMove = null; room.takebackOffer = null;
             room.result = null; room.rematchOffer = null; room.drawOffer = null; room.status = 'playing';
             [room.seats.w, room.seats.b] = [room.seats.b, room.seats.w];
             if (room.tc) room.clock = { w: room.tc.base, b: room.tc.base };

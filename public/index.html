@@ -37,30 +37,40 @@
 <div id="game" class="hidden">
   <div id="boardCol">
     <div class="pl" id="topPl"></div>
-    <div id="boardBox"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
+    <div id="boardBox"><div id="evalBar" class="hidden"><div id="evalFill"></div><span id="evalNum"></span></div><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
     <div class="pl" id="botPl"></div>
   </div>
   <div id="side">
     <div class="card gp">
-      <div class="ph"><span>Sala <b id="roomCode" title="Copiar enlace">------</b></span><button class="btn sec sm" id="copyBtn">🔗 Invitar</button></div>
+      <div class="tb">
+        <button class="tbb" id="tbNew"><i>➕</i><span>Nueva partida</span></button>
+        <button class="tbb" id="tbInv"><i>🔗</i><span>Invitar</span></button>
+        <button class="tbb" id="tbAna" disabled><i>📊</i><span>Análisis</span></button>
+        <button class="tbb" id="tbSet"><i>⚙️</i><span>Ajustes</span></button>
+      </div>
+      <div class="tabs"><button class="tab on" data-tab="mv">Movimientos</button><button class="tab" data-tab="info">Información</button></div>
+      <div id="tabMv"><div id="opening"></div><div id="moves"></div></div>
+      <div id="tabInfo" class="hidden"></div>
       <div id="status" aria-live="polite"></div>
+      <div id="offers" class="hidden"><span id="offerTxt"></span><span><button class="btn sm" id="offYes">Aceptar</button> <button class="btn sec sm" id="offNo">Rechazar</button></span></div>
       <div id="oppOff" class="hidden"><span id="oppOffTxt"></span> <button class="btn sm" id="claimBtn">Reclamar victoria</button></div>
-      <div id="moves"></div>
       <div class="nav"><button class="ib" id="nFirst" title="Inicio">⏮</button><button class="ib" id="nPrev" title="Anterior">◀</button><button class="ib" id="nNext" title="Siguiente">▶</button><button class="ib" id="nLast" title="Actual">⏭</button></div>
       <div class="acts">
         <button class="ib txt" id="drawBtn" title="Ofrecer tablas">½ Tablas</button>
-        <button class="ib txt" id="resignBtn" title="Rendirse">🏳 Rendirse</button>
+        <button class="ib txt" id="tbkBtn" title="Pedir deshacer tu última jugada">↶ Deshacer</button>
+        <button class="ib txt" id="resignBtn" title="Abandonar">🏳 Abandonar</button>
         <button class="ib" id="flipBtn" title="Girar tablero">⟲</button>
-        <button class="ib" id="soundBtn" title="Sonido">🔊</button>
-        <select id="themePick" aria-label="Tema del tablero"><option value="green">Verde</option><option value="brown">Madera</option><option value="blue">Azul</option><option value="gray">Gris</option></select>
         <button class="ib txt" id="leaveBtn">Salir</button>
       </div>
     </div>
     <div class="card">
-      <div class="ctrl"><button id="micBtn" class="btn sec sm">🎤 Activar voz</button><button id="muteBtn" class="btn sec sm hidden">Silenciar</button><span id="voiceState"></span></div>
-      <audio id="remoteAudio" autoplay playsinline></audio>
-      <div id="chatLog" aria-live="polite"></div>
-      <form id="chatForm"><input id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button class="btn sm">Enviar</button></form>
+      <div id="chatHead"><span>💬 Chat <em id="unread" class="hidden"></em></span><span id="chev">▾</span></div>
+      <div id="chatBody">
+        <div class="ctrl"><button id="micBtn" class="btn sec sm">🎤 Activar voz</button><button id="muteBtn" class="btn sec sm hidden">Silenciar</button><span id="voiceState"></span></div>
+        <audio id="remoteAudio" autoplay playsinline></audio>
+        <div id="chatLog" aria-live="polite"></div>
+        <form id="chatForm"><input id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button class="btn sm">Enviar</button></form>
+      </div>
     </div>
     
   </div>
