@@ -19,7 +19,7 @@ let session = null;
 try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
 let sel = null, flipped = null, iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
 let retry = 0, clockBase = null, overShown = '', soundOn = localStorage.getItem('chess-sound') !== '0';
-let lastMsgCount = 0, drag = null;
+let lastMsgCount = 0, drag = null, view = null, tcSel = '10+0', colSel = 'random';
 const qRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const savedName = localStorage.getItem('chess-name') || '';
 
@@ -78,7 +78,7 @@ function handle(m) {
       if (ADMIN) $('adminLogin').classList.add('hidden');
       $('roomCode').textContent = m.code; $('chatLog').innerHTML = ''; $('lobbyErr').textContent = '';
       m.chat.forEach((c) => addChat(c, true)); lastMsgCount = m.chat.length;
-      sel = null; App.hint = null; overShown = '';
+      sel = null; App.hint = null; overShown = ''; view = null;
       if (flipped === null || m.color) flipped = m.color === 'b';
       history.replaceState(null, '', (ADMIN ? '/admin' : '/') + '?room=' + m.code);
       if (micReady) rtcSend({ kind: 'ready' });
@@ -92,8 +92,11 @@ function handle(m) {
           if (m.status === 'over' && m.result) sfx.end(); else if (/\+|#/.test(last)) sfx.check(); else if (/x/.test(last)) sfx.cap(); else sfx.move();
         } else if (m.status === 'over' && prev.status !== 'over') sfx.end();
       }
+      if (view !== null && (!prev || prev.code !== m.code || view >= m.fens.length - 1)) view = null;
+      const animate = prev && prev.code === m.code && m.log.length === prev.log.length + 1 && view === null && (m.you === null || m.you === m.turn);
       clockBase = m.clock ? { w: m.clock.w, b: m.clock.b, at: performance.now(), run: m.status === 'playing' ? m.turn : null } : null;
       render();
+      if (animate && m.lastMove) slide(m.lastMove);
       break;
     }
     case 'chat': addChat(m.msg); if (!m.msg.sys && m.msg.color !== App.color) sfx.msg(); break;
@@ -122,54 +125,61 @@ const pieceAt = (sq) => parseFen(App.state.fen)[8 - +sq[1]][sq.charCodeAt(0) - 9
 const colorOf = (p) => (p === p.toUpperCase() ? 'w' : 'b');
 const isFlipped = () => (flipped === null ? App.color === 'b' : flipped);
 
+const pkey = (p) => colorOf(p) + p.toUpperCase();
+const curPly = () => (view === null ? App.state.fens.length - 1 : view);
+
 function render() {
   const s = App.state; if (!s) return;
+  const live = view === null;
   const flip = isFlipped();
-  const grid = parseFen(s.fen);
+  const fen = live ? s.fen : s.fens[view];
+  const last = live ? s.lastMove : (view > 0 ? s.moves[view - 1] : null);
+  const grid = parseFen(fen);
   const board = $('board'); board.innerHTML = '';
   let kingSq = null;
-  if (s.check) for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+  if (live && s.check) for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const p = grid[r][f]; if (p && p.toLowerCase() === 'k' && colorOf(p) === s.turn) kingSq = sqName(r, f);
   }
-  const legalTo = sel && s.legal ? s.legal[sel] || [] : [];
+  const legalTo = live && sel && s.legal ? s.legal[sel] || [] : [];
   for (let i = 0; i < 64; i++) {
     const r = flip ? 7 - Math.floor(i / 8) : Math.floor(i / 8), f = flip ? 7 - (i % 8) : i % 8;
     const name = sqName(r, f), p = grid[r][f];
     const d = document.createElement('div');
     d.className = 'sq ' + ((r + f) % 2 ? 'd' : 'l'); d.dataset.sq = name;
-    if (s.lastMove && (s.lastMove.from === name || s.lastMove.to === name)) d.classList.add('last');
-    if (sel === name) d.classList.add('sel');
+    if (last && (last.from === name || last.to === name)) d.classList.add('last');
+    if (live && sel === name) d.classList.add('sel');
     if (kingSq === name) d.classList.add('chk');
     if (legalTo.includes(name)) { d.classList.add('dest'); if (p) d.classList.add('cap'); }
-    if (p) { const e = document.createElement('span'); e.className = 'pc ' + colorOf(p); e.textContent = GLYPH[p.toLowerCase()]; d.appendChild(e); }
+    if (p) { const e = document.createElement('div'); e.className = 'pc p-' + pkey(p); d.appendChild(e); }
     if (i % 8 === 0) { const c = document.createElement('span'); c.className = 'co r'; c.textContent = 8 - r; d.appendChild(c); }
     if (i >= 56) { const c = document.createElement('span'); c.className = 'co f'; c.textContent = 'abcdefgh'[f]; d.appendChild(c); }
     board.appendChild(d);
   }
   drawArrows();
-  renderBars(grid);
+  renderBars(parseFen(s.fen));
+  renderMoves();
 
   const me = App.color;
   let st;
-  if (s.status === 'waiting') st = '⏳ Esperando al rival… comparte el código';
+  if (!live) st = `⏪ Revisando la jugada ${view} de ${s.fens.length - 1}`;
+  else if (s.status === 'waiting') st = '⏳ Esperando al rival… comparte el código';
   else if (s.status === 'over') { const r = s.result; st = r.winner ? `🏁 ${r.reason}. Ganan ${r.winner === 'w' ? 'blancas' : 'negras'}` : `🤝 ${r.reason}`; }
   else if (!me) st = `👁 Observando · turno de ${s.turn === 'w' ? 'blancas' : 'negras'}${s.spectators ? ` · ${s.spectators} espectador(es)` : ''}`;
   else st = s.turn === me ? '✅ Tu turno' : 'Turno del rival';
-  if (s.check && s.status === 'playing') st += ' · ¡Jaque!';
-  if (s.drawOffer && me && s.drawOffer !== me && s.status === 'playing') st += ' · El rival ofrece tablas';
+  if (live && s.check && s.status === 'playing') st += ' · ¡Jaque!';
+  if (live && s.drawOffer && me && s.drawOffer !== me && s.status === 'playing') st += ' · El rival ofrece tablas';
   $('status').textContent = st;
-  const mv = $('moves'); mv.textContent = s.log.map((x, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + x).join(' ') || 'Sin jugadas todavía'; mv.scrollTop = 1e6;
   const playing = s.status === 'playing' && me;
   $('drawBtn').disabled = !playing; $('resignBtn').disabled = !playing;
-  $('drawBtn').textContent = s.drawOffer && s.drawOffer !== me ? 'Aceptar tablas' : (s.drawOffer === me ? 'Tablas ofrecidas' : 'Tablas');
+  $('drawBtn').textContent = s.drawOffer && s.drawOffer !== me ? '½ Aceptar' : (s.drawOffer === me ? '½ Ofrecidas' : '½ Tablas');
   $('micBtn').disabled = !me;
   $('leaveBtn').textContent = me && s.status === 'playing' && s.log.length ? 'Abandonar' : 'Salir';
-  // rival desconectado
+  const n = s.fens.length - 1, cp = curPly();
+  $('nFirst').disabled = $('nPrev').disabled = cp <= 0; $('nLast').disabled = $('nNext').disabled = cp >= n;
   const opp = me === 'w' ? 'b' : 'w';
   const off = me && s.status === 'playing' && !s.online[opp];
   $('oppOff').classList.toggle('hidden', !off);
   if (off) updateOff();
-  // fin de partida
   const key = s.status === 'over' ? s.code + s.log.length + (s.result && s.result.reason) : '';
   if (key && key !== overShown && me) {
     overShown = key; const r = s.result;
@@ -181,6 +191,51 @@ function render() {
   if (App.onRender) App.onRender();
 }
 
+function renderMoves() {
+  const s = App.state, box = $('moves'), cp = curPly();
+  const keep = box.scrollTop, atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  box.textContent = '';
+  if (!s.log.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Sin jugadas todavía'; box.appendChild(e); return; }
+  for (let i = 0; i < s.log.length; i += 2) {
+    const row = document.createElement('div'); row.className = 'r';
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = i / 2 + 1; row.appendChild(n);
+    for (const k of [i, i + 1]) {
+      if (k >= s.log.length) { row.appendChild(document.createElement('span')); continue; }
+      const b = document.createElement('button'); b.textContent = s.log[k]; b.dataset.ply = k + 1;
+      if (cp === k + 1) b.classList.add('cur');
+      b.onclick = () => goto(k + 1); row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+  const cur = box.querySelector('.cur');
+  if (view === null || atEnd) box.scrollTop = box.scrollHeight; else box.scrollTop = keep;
+  if (view !== null && cur) cur.scrollIntoView({ block: 'nearest' });
+}
+function goto(ply) {
+  const n = App.state.fens.length - 1;
+  ply = Math.max(0, Math.min(n, ply)); sel = null;
+  view = ply >= n ? null : ply; render();
+}
+$('nFirst').onclick = () => goto(0); $('nPrev').onclick = () => goto(curPly() - 1);
+$('nNext').onclick = () => goto(curPly() + 1); $('nLast').onclick = () => goto(1e9);
+document.addEventListener('keydown', (e) => {
+  if (!App.state || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft') goto(curPly() - 1); else if (e.key === 'ArrowRight') goto(curPly() + 1);
+  else if (e.key === 'ArrowUp') goto(0); else if (e.key === 'ArrowDown') goto(1e9);
+  else return; e.preventDefault();
+});
+
+// animación de la pieza que acaba de mover el rival
+function slide(mv) {
+  const to = document.querySelector(`.sq[data-sq="${mv.to}"] .pc`), from = document.querySelector(`.sq[data-sq="${mv.from}"]`);
+  if (!to || !from) return;
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  to.style.transition = 'none'; to.style.transform = `translate(${a.left - b.left}px,${a.top - b.top}px)`; to.style.zIndex = 5;
+  to.getBoundingClientRect();
+  to.style.transition = 'transform .16s ease-out'; to.style.transform = 'none';
+  setTimeout(() => { to.style.zIndex = ''; to.style.transition = ''; }, 200);
+}
+
 function renderBars(grid) {
   const s = App.state, flip = isFlipped();
   const have = { w: {}, b: {} };
@@ -189,11 +244,13 @@ function renderBars(grid) {
   const lost = (c) => { const out = []; for (const t of 'qrbnp') for (let i = (have[c][t] || 0); i < start[t]; i++) out.push(t); return out; };
   const score = (c) => Object.entries(have[c]).reduce((a, [t, n]) => a + VAL[t] * n, 0);
   const bar = (c, id) => {
-    const cap = lost(c === 'w' ? 'b' : 'w').map((t) => GLYPH[t]).join('');
-    const diff = score(c) - score(c === 'w' ? 'b' : 'w');
+    const o = c === 'w' ? 'b' : 'w';
+    const cap = lost(o).map((t) => `<img class="ci" alt="" src="/pieces/${o}${t.toUpperCase()}.svg">`).join('');
+    const diff = score(c) - score(o);
     const name = s.names[c] || 'Esperando rival…';
-    $(id).innerHTML = `<span class="nm"><span class="dot ${s.online[c] ? 'on' : ''}"></span>${esc(name)} ${c === 'w' ? '⬜' : '⬛'}${App.color === c ? ' (tú)' : ''}</span>` +
-      `<span class="cap">${cap}${diff > 0 ? `<span class="mat">+${diff}</span>` : ''}</span>` + (s.clock ? `<span class="clk" data-c="${c}"></span>` : '');
+    $(id).innerHTML = `<span class="av">${esc(name[0] || '?')}</span>` +
+      `<span class="pi"><span class="nm"><span class="dot ${s.online[c] ? 'on' : ''}"></span>${esc(name)}${App.color === c ? ' (tú)' : ''}</span>` +
+      `<span class="cap">${cap}${diff > 0 ? `<span class="mat">+${diff}</span>` : ''}</span></span>` + (s.clock ? `<span class="clk" data-c="${c}"></span>` : '');
   };
   bar(flip ? 'w' : 'b', 'topPl'); bar(flip ? 'b' : 'w', 'botPl');
   tickClocks();
@@ -226,7 +283,7 @@ setInterval(() => { if (App.state && !$('oppOff').classList.contains('hidden')) 
 
 function drawArrows() {
   const svg = $('arrows'); svg.innerHTML = '';
-  const h = App.hint; if (!h || !App.state || h.fen !== App.state.fen || !h.move) return;
+  const h = App.hint; if (!h || !App.state || view !== null || h.fen !== App.state.fen || !h.move) return;
   const flip = isFlipped();
   const pt = (sq) => { const f = sq.charCodeAt(0) - 97, r = 8 - +sq[1]; return [(flip ? 7 - f : f) + 0.5, (flip ? 7 - r : r) + 0.5]; };
   const [x1, y1] = pt(h.move.from), [x2, y2] = pt(h.move.to);
@@ -241,7 +298,7 @@ function canMoveFrom(name) {
   const s = App.state; return s && s.legal && s.legal[name];
 }
 $('board').addEventListener('pointerdown', (e) => {
-  const sqEl = e.target.closest('.sq'); if (!sqEl || !App.state) return;
+  const sqEl = e.target.closest('.sq'); if (!sqEl || !App.state || view !== null) return;
   const name = sqEl.dataset.sq, p = pieceAt(name), s = App.state;
   if (App.teleport) { // modo admin: cualquier pieza a cualquier casilla
     if (sel && sel !== name) { teleportTo(sel, name); return; }
@@ -265,8 +322,8 @@ function startDrag(e, from, p, tele) {
   const move = (ev) => {
     if (!drag) return;
     if (!drag.el && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > 5) {
-      drag.el = document.createElement('div'); drag.el.className = 'drag ' + colorOf(p);
-      drag.el.style.fontSize = size * 0.95 + 'px'; drag.el.textContent = GLYPH[p.toLowerCase()];
+      drag.el = document.createElement('div'); drag.el.className = 'drag p-' + pkey(p);
+      drag.el.style.width = drag.el.style.height = size * 1.05 + 'px';
       document.body.appendChild(drag.el);
       const src = document.querySelector(`.sq[data-sq="${from}"]`); if (src) src.classList.add('src');
     }
@@ -295,7 +352,7 @@ function tryMove(from, to) {
     const m = document.createElement('div'); m.className = 'modal';
     const box = document.createElement('div'); box.className = 'promo';
     for (const k of ['q', 'r', 'b', 'n']) {
-      const b = document.createElement('button'); b.textContent = GLYPH[k]; b.setAttribute('aria-label', k);
+      const b = document.createElement('button'); b.className = 'p-' + App.color + k.toUpperCase(); b.setAttribute('aria-label', k);
       b.onclick = () => { m.remove(); App.send({ type: 'move', from, to, promotion: k }); };
       box.appendChild(b);
     }
@@ -321,7 +378,9 @@ $('chatForm').onsubmit = (e) => {
 /* ---------- lobby y botones ---------- */
 $('name').value = savedName;
 const getName = () => { const n = $('name').value.trim() || 'Jugador'; localStorage.setItem('chess-name', n); return n; };
-$('createBtn').onclick = () => { session = null; App.send({ type: 'create', name: getName(), color: $('colorPick').value, tc: $('tcPick').value }); };
+document.querySelectorAll('#tcGrid .pill').forEach((b) => (b.onclick = () => { tcSel = b.dataset.tc; document.querySelectorAll('#tcGrid .pill').forEach((x) => x.classList.toggle('on', x === b)); }));
+document.querySelectorAll('#colGrid .pill').forEach((b) => (b.onclick = () => { colSel = b.dataset.col; document.querySelectorAll('#colGrid .pill').forEach((x) => x.classList.toggle('on', x === b)); }));
+$('createBtn').onclick = () => { session = null; App.send({ type: 'create', name: getName(), color: colSel, tc: tcSel }); };
 $('joinBtn').onclick = () => {
   const code = $('codeIn').value.trim().toUpperCase();
   if (!code) return ($('lobbyErr').textContent = 'Escribe el código de la sala');
@@ -353,7 +412,7 @@ $('flipBtn').onclick = () => { flipped = !isFlipped(); render(); };
 $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
 $('soundBtn').onclick = () => { soundOn = !soundOn; localStorage.setItem('chess-sound', soundOn ? '1' : '0'); $('soundBtn').textContent = soundOn ? '🔊' : '🔇'; };
 const applyTheme = (t) => { document.body.dataset.theme = t; localStorage.setItem('chess-theme', t); };
-$('themePick').value = localStorage.getItem('chess-theme') || 'classic'; applyTheme($('themePick').value);
+$('themePick').value = localStorage.getItem('chess-theme') || 'green'; if (!$('themePick').value) $('themePick').value = 'green'; applyTheme($('themePick').value);
 $('themePick').onchange = (e) => applyTheme(e.target.value);
 
 /* ---------- voz (WebRTC; señalización por el servidor) ---------- */

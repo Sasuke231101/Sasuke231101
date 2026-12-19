@@ -96,7 +96,7 @@ function createRoom(color, tcKey) {
   const tc = TIME_CONTROLS[tcKey] || null;
   const room = {
     code, chess: new Chess(), seats: { w: null, b: null }, hostColor: color,
-    snapshots: [], log: [], lastMove: null, status: 'waiting', result: null, chat: [],
+    snapshots: [], log: [], moves: [], lastMove: null, status: 'waiting', result: null, chat: [],
     spectators: new Set(), ghosts: new Set(), drawOffer: null, rematchOffer: null,
     tcKey: tc ? tcKey : 'none', tc: tc ? { base: tc[0] * 1000, inc: tc[1] * 1000 } : null,
     clock: tc ? { w: tc[0] * 1000, b: tc[0] * 1000 } : null, turnStart: 0,
@@ -146,7 +146,7 @@ function stateFor(room, ws) {
   const color = ws.room === room && !ws.ghost && !ws.spectating ? ws.color : null;
   const s = {
     type: 'state', code: room.code, fen: c.fen(), turn: c.turn(), status: room.status,
-    result: room.result, log: room.log, lastMove: room.lastMove, check: c.inCheck(),
+    result: room.result, log: room.log, moves: room.moves, fens: [...room.snapshots, c.fen()], lastMove: room.lastMove, check: c.inCheck(),
     you: color, names: { w: room.seats.w && room.seats.w.name, b: room.seats.b && room.seats.b.name },
     online: { w: !!(room.seats.w && room.seats.w.ws), b: !!(room.seats.b && room.seats.b.ws) },
     offlineFor: { w: offlineFor(room.seats.w), b: offlineFor(room.seats.b) },
@@ -196,7 +196,7 @@ function playMove(room, color, from, to, promotion) {
   let mv;
   try { mv = c.move({ from, to, promotion: promotion || 'q' }); } catch { room.turnStart = Date.now(); return 'Jugada ilegal'; }
   if (room.clock) room.clock[color] += room.tc.inc;
-  room.snapshots.push(before); room.log.push(mv.san);
+  room.snapshots.push(before); room.log.push(mv.san); room.moves.push({ from: mv.from, to: mv.to });
   room.lastMove = { from: mv.from, to: mv.to }; room.drawOffer = null;
   checkEnd(room);
   return null;
@@ -231,7 +231,7 @@ function teleport(room, from, to, promotion) {
   room.snapshots.push(c.fen());
   c.load(newFen);
   room.log.push(`${piece.toUpperCase() === 'P' ? '' : piece.toUpperCase()}${from}→${to}`);
-  room.lastMove = { from, to }; room.drawOffer = null;
+  room.moves.push({ from, to }); room.lastMove = { from, to }; room.drawOffer = null;
   checkEnd(room);
   return null;
 }
@@ -287,7 +287,7 @@ async function adminAction(ws, msg) {
     case 'admin_undo': {
       const n = Math.min(4, Math.max(1, +msg.n || 1));
       if (!room.snapshots.length) return err('No hay jugadas que deshacer');
-      for (let i = 0; i < n && room.snapshots.length; i++) { c.load(room.snapshots.pop()); room.log.pop(); }
+      for (let i = 0; i < n && room.snapshots.length; i++) { c.load(room.snapshots.pop()); room.log.pop(); room.moves.pop(); }
       room.lastMove = null; room.result = null; room.drawOffer = null;
       room.status = room.seats.w && room.seats.b ? 'playing' : 'waiting';
       room.turnStart = Date.now();
@@ -308,7 +308,7 @@ async function adminAction(ws, msg) {
     case 'admin_setfen': {
       const fen = String(msg.fen);
       try { new Chess().load(fen); } catch { return err('FEN inválido'); }
-      c.load(fen); room.snapshots = []; room.log = []; room.lastMove = null; room.result = null;
+      c.load(fen); room.snapshots = []; room.log = []; room.moves = []; room.lastMove = null; room.result = null;
       room.status = 'waiting'; startIfReady(room); room.turnStart = Date.now();
       checkEnd(room);
       return broadcastState(room);
@@ -486,7 +486,7 @@ wss.on('connection', (ws, req) => {
           const room = ws.room;
           if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'over') return;
           if (room.rematchOffer && room.rematchOffer !== ws.color) {
-            room.chess = new Chess(); room.snapshots = []; room.log = []; room.lastMove = null;
+            room.chess = new Chess(); room.snapshots = []; room.log = []; room.moves = []; room.lastMove = null;
             room.result = null; room.rematchOffer = null; room.drawOffer = null; room.status = 'playing';
             [room.seats.w, room.seats.b] = [room.seats.b, room.seats.w];
             if (room.tc) room.clock = { w: room.tc.base, b: room.tc.base };

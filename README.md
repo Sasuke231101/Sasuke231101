@@ -15,6 +15,9 @@ La consola muestra los enlaces y tu contraseña de admin (se guarda en `.admin-p
 ## Admin (`/admin`, solo tú)
 Motor **Stockfish** (proceso aparte): mejor jugada con flecha y evaluación, jugarla por ti, pista automática, piloto automático con fuerza ajustable (≈1300–3200 ELO, para parecer humano), deshacer, teletransportar piezas, cambiar turno, FEN, ±30 s de reloj, dar victoria, espiar/cerrar salas. Atajos: `H` pista, `P` jugar, `U` deshacer, `T` teletransporte. El rival no ve nada de esto y cada comando se valida en el servidor.
 
+## Créditos
+Piezas: "cburnett" de Colin M.L. Burnett (GPLv2+ / BSD / GFDL), tomadas del repositorio lichess-org/lila. Estilo visual inspirado en las plataformas de ajedrez online; no usa marcas ni recursos de ninguna de ellas.
+
 ## Pruebas
 `npm test` (10 pruebas de servidor: reglas, reloj, reconexión, espectadores, permisos admin, motor).
 
