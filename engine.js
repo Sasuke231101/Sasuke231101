@@ -1,72 +1,56 @@
 'use strict';
-// Motor sencillo (minimax + poda alfa-beta) para las pistas / jugadas automáticas del admin.
+// Interfaz del motor: Stockfish en un proceso hijo, con motor básico de respaldo.
+const { fork } = require('child_process');
+const path = require('path');
 const { Chess } = require('chess.js');
+const basic = require('./engine-basic');
 
-const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-const CENTER = (r, f) => {
-  const d = Math.max(Math.abs(r - 3.5), Math.abs(f - 3.5));
-  return Math.round((3.5 - d) * 6);
-};
+let worker = null, ready = false, seq = 0;
+const pending = new Map();
 
-function evaluate(g) {
-  let s = 0;
-  const b = g.board();
-  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
-    const p = b[r][f];
-    if (!p) continue;
-    let v = VAL[p.type];
-    if (p.type !== 'k') v += CENTER(r, f);
-    if (p.type === 'p') v += (p.color === 'w' ? (6 - r) : (r - 1)) * 4; // avance de peones
-    s += p.color === 'w' ? v : -v;
-  }
-  return s; // positivo = ventaja blancas
+function start() {
+  try {
+    worker = fork(path.join(__dirname, 'engine-worker.js'), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  } catch { worker = null; return; }
+  ready = false;
+  worker.on('message', (m) => {
+    if (m.ready) { ready = true; return; }
+    const p = pending.get(m.id); if (!p) return;
+    pending.delete(m.id); clearTimeout(p.timer); p.resolve(m);
+  });
+  const die = () => {
+    worker = null; ready = false;
+    for (const [, p] of pending) { clearTimeout(p.timer); p.resolve(null); }
+    pending.clear();
+    setTimeout(start, 2000).unref();
+  };
+  worker.on('exit', die); worker.on('error', die);
+}
+start();
+
+function fallback(fen, depth) {
+  const b = basic.bestMove(new Chess(fen), Math.min(3, depth || 3));
+  return b && { from: b.from, to: b.to, promotion: b.promotion, san: b.san, eval: { kind: 'cp', v: b.eval }, engine: 'basic' };
 }
 
-function order(moves) {
-  return moves.sort((a, b) => score(b) - score(a));
-  function score(m) {
-    let x = 0;
-    if (m.captured) x += 10 * VAL[m.captured] - VAL[m.piece];
-    if (m.promotion) x += 800;
-    if (m.san.includes('+')) x += 50;
-    return x;
-  }
+/** Devuelve {from,to,promotion,san,eval:{kind:'cp'|'mate',v} (perspectiva blancas),pv,engine} o null */
+async function analyze(fen, { elo = 0, movetime = 1000 } = {}) {
+  const g = new Chess(fen);
+  if (g.isGameOver()) return null;
+  if (!worker || !ready) return fallback(fen);
+  const id = ++seq;
+  const res = await new Promise((resolve) => {
+    const timer = setTimeout(() => { pending.delete(id); resolve(null); if (worker) worker.kill(); }, movetime + 8000);
+    pending.set(id, { resolve, timer });
+    worker.send({ id, fen, movetime, elo: elo >= 1320 && elo < 3190 ? elo : 0 });
+  });
+  if (!res || !res.best || res.best === '(none)') return fallback(fen);
+  const from = res.best.slice(0, 2), to = res.best.slice(2, 4), promotion = res.best[4] || null;
+  let san;
+  try { san = g.move({ from, to, promotion: promotion || undefined }).san; } catch { return fallback(fen); }
+  let ev = res.score || { kind: 'cp', v: 0 };
+  if (fen.split(' ')[1] === 'b') ev = { kind: ev.kind, v: -ev.v }; // a perspectiva de blancas
+  return { from, to, promotion, san, eval: ev, pv: res.pv || [], engine: 'stockfish' };
 }
 
-function search(g, depth, alpha, beta) {
-  if (g.isCheckmate()) return g.turn() === 'w' ? -100000 - depth : 100000 + depth;
-  if (g.isDraw()) return 0;
-  if (depth === 0) return evaluate(g);
-  const moves = order(g.moves({ verbose: true }));
-  if (g.turn() === 'w') {
-    let best = -Infinity;
-    for (const m of moves) {
-      g.move(m); best = Math.max(best, search(g, depth - 1, alpha, beta)); g.undo();
-      alpha = Math.max(alpha, best); if (alpha >= beta) break;
-    }
-    return best;
-  }
-  let best = Infinity;
-  for (const m of moves) {
-    g.move(m); best = Math.min(best, search(g, depth - 1, alpha, beta)); g.undo();
-    beta = Math.min(beta, best); if (alpha >= beta) break;
-  }
-  return best;
-}
-
-function bestMove(chess, depth = 3) {
-  const g = new Chess(chess.fen());
-  const moves = order(g.moves({ verbose: true }));
-  if (!moves.length) return null;
-  const white = g.turn() === 'w';
-  let best = null; let bestScore = white ? -Infinity : Infinity;
-  for (const m of moves) {
-    g.move(m);
-    const sc = search(g, depth - 1, -Infinity, Infinity);
-    g.undo();
-    if (white ? sc > bestScore : sc < bestScore) { bestScore = sc; best = m; }
-  }
-  return { from: best.from, to: best.to, promotion: best.promotion || null, san: best.san, eval: bestScore };
-}
-
-module.exports = { bestMove };
+module.exports = { analyze };

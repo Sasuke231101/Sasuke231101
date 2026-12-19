@@ -4,16 +4,19 @@
 npm install
 npm start
 ```
-Eso es todo. La consola muestra los enlaces y tu contraseña de admin (se guarda sola en `.admin-password`; también puedes fijarla con `ADMIN_PASSWORD`).
+La consola muestra los enlaces y tu contraseña de admin (se guarda en `.admin-password`; o fíjala con `ADMIN_PASSWORD`).
 
-- **Jugar:** abre `/`, escribe tu nombre, Enter → sala creada. Pulsa el código para copiar el enlace y envíaselo al rival; al abrirlo entra directo.
-- **Admin (solo tú):** `/admin`. Recuerda la contraseña en tu navegador. Trampas: mejor jugada, jugarla por ti, piloto automático, deshacer, teletransportar piezas, cambiar turno, FEN, dar victoria, espiar/cerrar salas. El rival no ve nada de esto.
-- **Voz:** botón "Activar voz" (ambos). Requiere HTTPS o localhost; para jugar por internet despliega detrás de HTTPS (Render, Fly, Caddy…).
+## Jugar
+- `/` → nombre → **Enter** crea la sala (elige reloj y color). Pulsa el código para copiar el enlace de invitación.
+- Si la sala está llena, quien entre será **espectador**. Relojes, tablas, rendición, revancha, reclamar victoria si el rival se desconecta 60 s.
+- Arrastra las piezas o toca origen/destino. Sonidos, 4 temas de tablero, girar tablero, material capturado. Funciona en móvil.
+- **Voz**: "Activar voz" (ambos). Requiere HTTPS o localhost. Para redes restrictivas define un servidor TURN: `TURN_URL`, `TURN_USER`, `TURN_PASS`.
 
-## Desplegar en Render (HTTPS + voz)
-1. Sube este repo a GitHub.
-2. En Render: **New → Blueprint**, elige el repo (usa `render.yaml`) y pulsa *Apply*.
-3. Tu contraseña admin está en el servicio → **Environment → ADMIN_PASSWORD** (puedes cambiarla ahí).
-4. Juega en `https://TU-APP.onrender.com` y administra en `/admin`.
+## Admin (`/admin`, solo tú)
+Motor **Stockfish** (proceso aparte): mejor jugada con flecha y evaluación, jugarla por ti, pista automática, piloto automático con fuerza ajustable (≈1300–3200 ELO, para parecer humano), deshacer, teletransportar piezas, cambiar turno, FEN, ±30 s de reloj, dar victoria, espiar/cerrar salas. Atajos: `H` pista, `P` jugar, `U` deshacer, `T` teletransporte. El rival no ve nada de esto y cada comando se valida en el servidor.
 
-Nota: el plan gratis se duerme tras ~15 min sin uso (la primera visita tarda ~1 min) y las salas viven en memoria, así que se pierden al reiniciar.
+## Pruebas
+`npm test` (10 pruebas de servidor: reglas, reloj, reconexión, espectadores, permisos admin, motor).
+
+## Desplegar en Render
+Blueprint con `render.yaml` (New → Blueprint). Contraseña en Environment → `ADMIN_PASSWORD`. El plan gratis se duerme tras ~15 min y las salas viven en memoria.

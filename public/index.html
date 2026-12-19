@@ -1,39 +1,59 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
 <title>Ajedrez Online</title><link rel="stylesheet" href="/style.css"></head>
 <body>
+<div id="banner" class="hidden"></div>
+
 <div id="lobby"><div class="card">
   <h1>♞ Ajedrez Online</h1><p class="sub">Crea una sala y comparte el código con tu rival</p>
-  <input id="name" placeholder="Tu nombre" maxlength="20">
-  <hr>
-  <div class="row"><select id="colorPick"><option value="random">Color al azar</option><option value="w">Jugar con blancas</option><option value="b">Jugar con negras</option></select>
-  <button id="createBtn">Crear sala</button></div>
-  <hr>
-  <div class="row"><input id="codeIn" placeholder="CÓDIGO" maxlength="6" style="text-transform:uppercase;letter-spacing:.2em"><button id="joinBtn" class="sec">Entrar</button></div>
-  <div class="err" id="lobbyErr"></div>
+  <label class="lbl" for="name">Tu nombre</label>
+  <input id="name" placeholder="Escribe tu nombre" maxlength="20" autocomplete="nickname">
+  <div id="createRow">
+    <div class="row"><div><label class="lbl" for="tcPick">Reloj</label>
+      <select id="tcPick"><option value="none">Sin reloj</option><option value="1+0">1 min</option><option value="3+2">3 + 2</option><option value="5+0">5 min</option><option value="10+0" selected>10 min</option><option value="15+10">15 + 10</option></select></div>
+    <div><label class="lbl" for="colorPick">Color</label>
+      <select id="colorPick"><option value="random">Al azar</option><option value="w">Blancas</option><option value="b">Negras</option></select></div></div>
+    <button id="createBtn" class="big">Crear sala</button>
+  </div>
+  <div class="or"><span>o entra con un código</span></div>
+  <div class="row"><input id="codeIn" placeholder="CÓDIGO" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="joinBtn" class="sec">Entrar</button></div>
+  <div class="err" id="lobbyErr" role="alert"></div>
 </div></div>
+
 <div id="game" class="hidden">
-  <div id="boardWrap">
-    <div class="pl" id="topPl"></div><div id="board"></div><div class="pl" id="botPl"></div>
+  <div id="boardCol">
+    <div class="pl" id="topPl"></div>
+    <div id="boardBox"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
+    <div class="pl" id="botPl"></div>
+    <div class="ctrl tools">
+      <button class="sec sm" id="flipBtn" title="Girar tablero">⟲ Girar</button>
+      <button class="sec sm" id="soundBtn" title="Sonido">🔊</button>
+      <select id="themePick" class="sm" aria-label="Tema del tablero"><option value="classic">Clásico</option><option value="green">Verde</option><option value="blue">Azul</option><option value="gray">Gris</option></select>
+    </div>
   </div>
   <div id="side">
     <div class="card">
-      <div id="codeBox">Sala <b id="roomCode">------</b><button class="sec" id="copyBtn">Copiar enlace</button></div>
-      <div id="status" style="margin-top:.6em"></div>
+      <div id="codeBox"><span>Sala</span><b id="roomCode" title="Copiar enlace">------</b><button class="sec sm" id="copyBtn">Copiar enlace</button></div>
+      <div id="status" aria-live="polite"></div>
+      <div id="oppOff" class="hidden"><span id="oppOffTxt"></span> <button class="sm" id="claimBtn">Reclamar victoria</button></div>
       <div id="moves"></div>
-      <div class="ctrl" style="margin-top:.6em">
-        <button class="sec" id="drawBtn">Tablas</button><button class="bad" id="resignBtn">Rendirse</button>
-        <button class="ok hidden" id="rematchBtn">Revancha</button><button class="sec" id="leaveBtn">Salir</button>
+      <div class="ctrl">
+        <button class="sec" id="drawBtn">Tablas</button><button class="bad" id="resignBtn">Rendirse</button><button class="sec" id="leaveBtn">Salir</button>
       </div>
     </div>
     <div class="card">
       <div class="ctrl"><button id="micBtn" class="sec">🎤 Activar voz</button><button id="muteBtn" class="sec hidden">Silenciar</button><span id="voiceState"></span></div>
-      <audio id="remoteAudio" autoplay></audio>
-      <div id="chatLog" style="margin-top:.6em"></div>
+      <audio id="remoteAudio" autoplay playsinline></audio>
+      <div id="chatLog" aria-live="polite"></div>
       <form id="chatForm"><input id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button>Enviar</button></form>
     </div>
     
   </div>
 </div>
+<div id="over" class="modal hidden"><div class="card"><h2 id="overTitle"></h2><p id="overText"></p>
+  <div class="ctrl"><button class="ok" id="rematchBtn">Revancha</button><button class="sec" id="overClose">Cerrar</button></div></div></div>
 <script src="/game.js"></script>
+
 </body></html>

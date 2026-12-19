@@ -1,61 +1,74 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
 <title>Admin · Ajedrez</title><link rel="stylesheet" href="/style.css"></head>
-<body>
-<div id="adminLogin" class="card"><h2>🔐 Acceso admin</h2><input id="aPass" type="password" placeholder="Contraseña de administrador"><div class="err" id="aErr"></div><button id="aLoginBtn" style="width:100%">Entrar</button></div>
-<script>window.ADMIN_MODE=true</script>
+<body data-admin>
+<div id="banner" class="hidden"></div>
+<div id="adminLogin" class="card"><h2>🔐 Acceso admin</h2><input id="aPass" type="password" placeholder="Contraseña de administrador" autocomplete="current-password"><div class="err" id="aErr"></div><button id="aLoginBtn" class="big">Entrar</button></div>
 <div id="lobby" class="hidden"><div class="card">
   <h1>♞ Ajedrez Online</h1><p class="sub">Crea una sala y comparte el código con tu rival</p>
-  <input id="name" placeholder="Tu nombre" maxlength="20">
-  <hr>
-  <div class="row"><select id="colorPick"><option value="random">Color al azar</option><option value="w">Jugar con blancas</option><option value="b">Jugar con negras</option></select>
-  <button id="createBtn">Crear sala</button></div>
-  <hr>
-  <div class="row"><input id="codeIn" placeholder="CÓDIGO" maxlength="6" style="text-transform:uppercase;letter-spacing:.2em"><button id="joinBtn" class="sec">Entrar</button></div>
-  <div class="err" id="lobbyErr"></div>
-</div></div>
+  <label class="lbl" for="name">Tu nombre</label>
+  <input id="name" placeholder="Escribe tu nombre" maxlength="20" autocomplete="nickname">
+  <div id="createRow">
+    <div class="row"><div><label class="lbl" for="tcPick">Reloj</label>
+      <select id="tcPick"><option value="none">Sin reloj</option><option value="1+0">1 min</option><option value="3+2">3 + 2</option><option value="5+0">5 min</option><option value="10+0" selected>10 min</option><option value="15+10">15 + 10</option></select></div>
+    <div><label class="lbl" for="colorPick">Color</label>
+      <select id="colorPick"><option value="random">Al azar</option><option value="w">Blancas</option><option value="b">Negras</option></select></div></div>
+    <button id="createBtn" class="big">Crear sala</button>
+  </div>
+  <div class="or"><span>o entra con un código</span></div>
+  <div class="row"><input id="codeIn" placeholder="CÓDIGO" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="joinBtn" class="sec">Entrar</button></div>
+  <div class="err" id="lobbyErr" role="alert"></div>
+</div><div class="card" style="margin-top:1em"><h3>🕵️ Salas activas</h3><div class="roomList"></div></div></div>
+
 <div id="game" class="hidden">
-  <div id="boardWrap">
-    <div class="pl" id="topPl"></div><div id="board"></div><div class="pl" id="botPl"></div>
+  <div id="boardCol">
+    <div class="pl" id="topPl"></div>
+    <div id="boardBox"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
+    <div class="pl" id="botPl"></div>
+    <div class="ctrl tools">
+      <button class="sec sm" id="flipBtn" title="Girar tablero">⟲ Girar</button>
+      <button class="sec sm" id="soundBtn" title="Sonido">🔊</button>
+      <select id="themePick" class="sm" aria-label="Tema del tablero"><option value="classic">Clásico</option><option value="green">Verde</option><option value="blue">Azul</option><option value="gray">Gris</option></select>
+    </div>
   </div>
   <div id="side">
     <div class="card">
-      <div id="codeBox">Sala <b id="roomCode">------</b><button class="sec" id="copyBtn">Copiar enlace</button></div>
-      <div id="status" style="margin-top:.6em"></div>
+      <div id="codeBox"><span>Sala</span><b id="roomCode" title="Copiar enlace">------</b><button class="sec sm" id="copyBtn">Copiar enlace</button></div>
+      <div id="status" aria-live="polite"></div>
+      <div id="oppOff" class="hidden"><span id="oppOffTxt"></span> <button class="sm" id="claimBtn">Reclamar victoria</button></div>
       <div id="moves"></div>
-      <div class="ctrl" style="margin-top:.6em">
-        <button class="sec" id="drawBtn">Tablas</button><button class="bad" id="resignBtn">Rendirse</button>
-        <button class="ok hidden" id="rematchBtn">Revancha</button><button class="sec" id="leaveBtn">Salir</button>
+      <div class="ctrl">
+        <button class="sec" id="drawBtn">Tablas</button><button class="bad" id="resignBtn">Rendirse</button><button class="sec" id="leaveBtn">Salir</button>
       </div>
     </div>
     <div class="card">
       <div class="ctrl"><button id="micBtn" class="sec">🎤 Activar voz</button><button id="muteBtn" class="sec hidden">Silenciar</button><span id="voiceState"></span></div>
-      <audio id="remoteAudio" autoplay></audio>
-      <div id="chatLog" style="margin-top:.6em"></div>
+      <audio id="remoteAudio" autoplay playsinline></audio>
+      <div id="chatLog" aria-live="polite"></div>
       <form id="chatForm"><input id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button>Enviar</button></form>
     </div>
     <div class="card" id="adminPanel">
-      <h3>🕵️ Panel admin (invisible para el rival)</h3>
-      <div class="ctrl">
-        <button id="aHint">💡 Mejor jugada</button><select id="aDepth" style="width:auto"><option value="2">Prof 2</option><option value="3" selected>Prof 3</option><option value="4">Prof 4</option></select>
-        <button class="sec" id="aPlay">▶ Jugarla por mí</button>
-      </div>
-      <div class="ctrl" style="margin-top:.5em">
-        <label><input type="checkbox" id="aAutoHint" style="width:auto"> Pista automática</label>
-        <label><input type="checkbox" id="aAuto" style="width:auto"> Piloto automático</label>
-      </div>
-      <div class="ctrl" style="margin-top:.5em">
-        <button class="sec" id="aUndo">↶ Deshacer 1</button><button class="sec" id="aUndo2">↶ Deshacer 2</button>
-        <button class="sec" id="aTele">✨ Teletransporte: OFF</button><button class="sec" id="aTurn">⇄ Cambiar turno</button>
-      </div>
-      <div class="ctrl" style="margin-top:.5em">
-        <button class="ok" id="aWinMe">🏆 Darme la victoria</button><button class="sec" id="aResume">Reanudar</button>
-      </div>
-      <div class="ctrl" style="margin-top:.5em"><input id="aFen" placeholder="FEN personalizado" style="flex:1"><button class="sec" id="aSetFen">Cargar</button></div>
+      <h3>🕵️ Panel admin <span class="tiny">invisible para el rival</span></h3>
+      <div id="evalBox" class="tiny">Evaluación: —</div>
+      <div class="ctrl"><button id="aHint">💡 Mejor jugada <kbd>H</kbd></button><button class="sec" id="aPlay">▶ Jugarla <kbd>P</kbd></button></div>
+      <label class="lbl">Fuerza del motor: <b id="aEloTxt">Máxima</b></label>
+      <input type="range" id="aElo" min="1300" max="3200" step="100" value="3200">
+      <div class="ctrl"><label><input type="checkbox" id="aAutoHint"> Pista automática</label><label><input type="checkbox" id="aAuto"> Piloto automático</label></div>
+      <hr>
+      <div class="ctrl"><button class="sec" id="aUndo">↶ Deshacer <kbd>U</kbd></button><button class="sec" id="aUndo2">↶↶ Deshacer 2</button><button class="sec" id="aTurn">⇄ Turno</button></div>
+      <div class="ctrl"><button class="sec" id="aTele">✨ Teletransporte: OFF <kbd>T</kbd></button></div>
+      <div class="ctrl"><button class="sec" id="aTimeMe">⏱ +30 s para mí</button><button class="sec" id="aTimeOpp">⏱ −30 s al rival</button></div>
+      <div class="ctrl"><button class="ok" id="aWinMe">🏆 Darme la victoria</button><button class="sec" id="aResume">Reanudar</button></div>
+      <div class="ctrl"><input id="aFen" placeholder="FEN personalizado" style="flex:1"><button class="sec" id="aSetFen">Cargar</button></div>
       <div class="tiny" id="aMsg"></div>
-      <h3 style="margin-top:.8em">Salas activas</h3><div id="roomList"></div>
+      <h3 style="margin-top:.8em">Salas activas</h3><div class="roomList"></div>
     </div>
   </div>
 </div>
+<div id="over" class="modal hidden"><div class="card"><h2 id="overTitle"></h2><p id="overText"></p>
+  <div class="ctrl"><button class="ok" id="rematchBtn">Revancha</button><button class="sec" id="overClose">Cerrar</button></div></div></div>
 <script src="/game.js"></script>
+<script src="/admin.js"></script>
 </body></html>

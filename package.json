@@ -3,6 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "chess.js": "^1.0.0", "ws": "^8.18.0" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "chess.js": "^1.0.0",
+    "stockfish": "10.0.2",
+    "ws": "^8.18.0"
+  }
 }

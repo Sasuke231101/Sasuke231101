@@ -5,7 +5,7 @@ services:
     plan: free
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /healthz
     envVars:
       - key: ADMIN_PASSWORD
         generateValue: true   # Render genera una contraseña; la ves en Dashboard > Environment
