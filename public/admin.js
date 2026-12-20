@@ -14,7 +14,7 @@ const elo = () => { const v = +$a('aElo').value; return v >= 3200 ? 0 : v; };
 $a('aElo').oninput = () => { $a('aEloTxt').textContent = elo() ? `~${elo()} ELO` : 'Máxima'; };
 
 $a('aLoginBtn').onclick = () => { $a('aErr').textContent = ''; App.send({ type: 'admin_login', password: $a('aPass').value }); };
-$a('aPass').onkeydown = (e) => e.key === 'Enter' && $a('aLoginBtn').click();
+$a('aPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $a('aLoginBtn').click(); });
 
 App.onMsg = (m) => {
   switch (m.type) {

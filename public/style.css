@@ -133,3 +133,49 @@ body[data-coords=off] .co{display:none}
   #status{order:0}#offers{order:1}#oppOff{order:2}.nav{order:3}.acts{order:4}.tb{order:5}.tabs{order:6}#tabMv{order:7}#tabInfo{order:8}
   #strip .fg{width:1em;height:1em;vertical-align:-.15em}
 }
+
+/* ===== pulido visual y animaciones ===== */
+body{background:radial-gradient(1200px 700px at 20% -10%,#3b3733 0,transparent 60%),radial-gradient(900px 600px at 110% 110%,#2a3a22 0,transparent 55%),var(--bg);background-attachment:fixed}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes dotpop{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes lastflash{from{opacity:0}to{opacity:1}}
+@keyframes chkpulse{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes clkpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes drop{from{transform:translateY(-140%) scale(1.1);opacity:0}60%{opacity:1}to{transform:none;opacity:1}}
+@keyframes shake{0%,100%{transform:translate(0)}20%{transform:translate(-4px,2px)}40%{transform:translate(4px,-2px)}60%{transform:translate(-3px,-1px)}80%{transform:translate(2px,1px)}}
+@keyframes slidein{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+@keyframes floaty{0%,100%{transform:translateY(0) rotate(var(--r))}50%{transform:translateY(-28px) rotate(calc(var(--r) + 8deg))}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 #81b64c66}50%{box-shadow:0 0 0 6px #81b64c00}}
+@keyframes shine{from{background-position:-200% 0}to{background-position:200% 0}}
+.card{animation:pop .35s ease-out both}
+#game .card:nth-child(2){animation-delay:.05s}
+.modal{animation:fade .2s ease-out}.modal .card{animation:pop .3s cubic-bezier(.2,1.3,.4,1) both}
+.btn{transition:transform .08s,box-shadow .08s,filter .15s,background .15s}.btn:hover:not(:disabled){transform:translateY(-1px)}
+.pill{transition:transform .1s,background .15s,border-color .15s}.pill:hover{transform:translateY(-2px)}.pill.on{box-shadow:0 0 0 3px #81b64c33}
+.ib,.tbb,.tab{transition:background .15s,color .15s,transform .1s}.ib:active:not(:disabled),.tbb:active:not(:disabled){transform:scale(.94)}
+.btn.big{background-image:linear-gradient(110deg,transparent 30%,#ffffff33 50%,transparent 70%);background-size:200% 100%;animation:shine 3.2s linear infinite}
+.logo{text-shadow:0 4px 18px #81b64c55}
+#bgfx{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+#bgfx img{position:absolute;width:90px;opacity:.07;animation:floaty 9s ease-in-out infinite;filter:blur(.3px)}
+#lobby,#adminLogin,#game{position:relative;z-index:1}
+.sq .pc{transition:transform .12s ease-out,filter .12s}
+.sq.sel .pc{transform:scale(1.1) translateY(-4%);filter:drop-shadow(0 6px 5px #0007)}
+.sq.dest::after{animation:dotpop .15s ease-out}
+.sq.last::before{animation:lastflash .25s ease-out}
+.sq.chk::before{animation:chkpulse .9s infinite}
+.sq.pre::before{animation:lastflash .15s}
+.pc.drop{animation:drop .55s cubic-bezier(.3,1.2,.5,1) both;animation-delay:calc(var(--i) * 14ms)}
+#boardBox.shake{animation:shake .28s}
+#boardBox.dim #board{filter:grayscale(.65) brightness(.8);transition:filter .6s}
+#boardBox #board{transition:filter .4s}
+.pl.act .av{box-shadow:0 0 0 2px var(--g);animation:glow 1.6s infinite}
+.pl .av{transition:box-shadow .2s}
+.clk{transition:background .2s,color .2s}.clk.low{animation:clkpulse .6s infinite}
+#chatLog .m{animation:slidein .2s ease-out}
+#moves button.fresh{animation:lastflash .4s,flashbg .8s}
+@keyframes flashbg{from{background:#81b64c88}to{background:transparent}}
+#fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:80}
+#overTitle{font-size:2em;animation:pop .5s cubic-bezier(.2,1.5,.4,1) both}
+#adminLogin .logo{margin-bottom:.3em}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

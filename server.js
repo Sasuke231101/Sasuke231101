@@ -17,7 +17,7 @@ const PUBLIC = path.join(__dirname, 'public');
 
 /* ---------- contraseña admin ---------- */
 const PW_FILE = path.join(__dirname, '.admin-password');
-let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+let ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || '').trim();
 if (!ADMIN_PASSWORD) {
   try { ADMIN_PASSWORD = fs.readFileSync(PW_FILE, 'utf8').trim(); } catch {}
   if (!ADMIN_PASSWORD) {
@@ -433,7 +433,7 @@ wss.on('connection', (ws, req) => {
       if (msg.type === 'admin_login' || msg.type === 'admin_auth') {
         const f = fails.get(ws.ip) || { n: 0, until: 0 };
         if (now < f.until || now < globalFails.until) return send(ws, { type: 'admin_login', ok: false, error: 'Demasiados intentos, espera un minuto' });
-        const ok = msg.type === 'admin_auth' ? checkAdminToken(msg.token) : safeEqual(msg.password || '', ADMIN_PASSWORD);
+        const ok = msg.type === 'admin_auth' ? checkAdminToken(msg.token) : safeEqual(String(msg.password || '').trim(), ADMIN_PASSWORD);
         if (ok) {
           ws.isAdmin = true; admins.add(ws); fails.delete(ws.ip);
           send(ws, { type: 'admin_login', ok: true, token: msg.type === 'admin_login' ? makeAdminToken() : undefined });

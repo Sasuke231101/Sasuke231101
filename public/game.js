@@ -30,7 +30,7 @@ let session = null;
 try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
 let sel = null, flipped = null, iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
 let retry = 0, clockBase = null, overShown = '', drag = null, view = null, tcSel = '10+0', colSel = 'random', modeSel = 'human', lvlSel = 'medium';
-let opt = null, ownLen = -1, lastTick = -1, pingMs = null;
+let ownLenPrev = -1, intro = true, opt = null, ownLen = -1, lastTick = -1, pingMs = null;
 let premove = null, ann = { arrows: [], marks: [] }, anaOn = false, anaKey = '', unread = 0, curOffer = null;
 const qRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const savedName = localStorage.getItem('chess-name') || '';
@@ -45,6 +45,7 @@ function ctx() {
 ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => addEventListener(ev, () => { try { ctx(); } catch {} }, { passive: true }));
 function tap({ f = 1200, q = 1.2, d = 0.07, v = 0.6, delay = 0, thump = 0 }) {
   if (!S.sound) return;
+  f *= 0.93 + Math.random() * 0.14; // variación natural
   try {
     const c = ctx(), t = c.currentTime + delay;
     if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 0.2, c.sampleRate); const a = noiseBuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
@@ -82,12 +83,71 @@ const sfx = {
   tick: () => tap({ f: 2600, q: 3, d: 0.03, v: 0.25 }),
   msg: () => { note(1100, 0.06, 'sine', 0.07); note(1500, 0.08, 'sine', 0.06, 0.06); },
   bad: () => note(150, 0.15, 'sawtooth', 0.08),
+  ui: () => tap({ f: 2000, q: 2, d: 0.025, v: 0.18 }),
+  mate: () => { tap({ f: 300, d: 0.35, v: 1, thump: 90 }); [262, 330, 392].forEach((f) => note(f, 0.6, 'triangle', 0.09, 0.05)); },
 };
 function moveSound(san) {
   if (/^O-O/.test(san)) sfx.castle(); else if (san.includes('=')) sfx.promote(); else if (san.includes('x')) sfx.cap(); else sfx.move();
   if (/[+#]/.test(san)) sfx.check();
 }
-function endSound(r, me) { if (!r.winner) sfx.draw(); else if (!me || r.winner === me) sfx.win(); else sfx.lose(); }
+function endSound(r, me) {
+  if (/Jaque mate/.test(r.reason)) sfx.mate();
+  if (!r.winner) sfx.draw(); else if (!me || r.winner === me) { sfx.win(); fx.confetti(); } else { sfx.lose(); $('boardBox').classList.add('dim'); }
+}
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.btn,.pill,.ib,.tbb,.tab')) sfx.ui(); }, { passive: true });
+
+/* ---------- efectos visuales (partículas en canvas) ---------- */
+const fxc = document.createElement('canvas'); fxc.id = 'fx'; document.body.appendChild(fxc);
+const fctx = fxc.getContext('2d'); let parts = [], raf = 0, dpr = 1;
+function fxResize() { dpr = Math.min(2, window.devicePixelRatio || 1); fxc.width = innerWidth * dpr; fxc.height = innerHeight * dpr; }
+fxResize(); addEventListener('resize', fxResize);
+function fxLoop(t) {
+  fctx.setTransform(dpr, 0, 0, dpr, 0, 0); fctx.clearRect(0, 0, innerWidth, innerHeight);
+  const dt = Math.min(0.05, (t - (fxLoop.t || t)) / 1000); fxLoop.t = t;
+  parts = parts.filter((p) => (p.life -= dt) > 0);
+  for (const p of parts) {
+    p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += (p.vr || 0) * dt;
+    const a = Math.max(0, Math.min(1, p.life / p.max * 1.6));
+    fctx.globalAlpha = a; fctx.fillStyle = p.color; fctx.strokeStyle = p.color;
+    if (p.kind === 'ring') { p.r += p.grow * dt; fctx.lineWidth = 3; fctx.beginPath(); fctx.arc(p.x, p.y, p.r, 0, 7); fctx.stroke(); }
+    else if (p.kind === 'rect') { fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.rot); fctx.fillRect(-p.s, -p.s / 2, p.s * 2, p.s); fctx.restore(); }
+    else if (p.kind === 'star') { fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.rot); fctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? p.s * 0.4 : p.s; fctx.lineTo(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r); } fctx.fill(); fctx.restore(); }
+    else { fctx.beginPath(); fctx.arc(p.x, p.y, p.s * a + 0.5, 0, 7); fctx.fill(); }
+  }
+  fctx.globalAlpha = 1;
+  if (parts.length) raf = requestAnimationFrame(fxLoop); else { raf = 0; fxLoop.t = 0; fctx.clearRect(0, 0, innerWidth, innerHeight); }
+}
+function spawn(list) { if (S.fx === false) return; parts.push(...list); if (!raf) raf = requestAnimationFrame(fxLoop); }
+const rnd = (a, b) => a + Math.random() * (b - a);
+function sqCenter(sq) {
+  const e = document.querySelector(`.sq[data-sq="${sq}"]`); if (!e) return null;
+  const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
+}
+const fx = {
+  capture(sq, dark) {
+    const c = sqCenter(sq); if (!c) return; const cols = dark ? ['#222', '#555', '#999'] : ['#fff', '#ddd', '#f4e7b0'];
+    spawn([{ kind: 'ring', x: c.x, y: c.y, r: c.w * 0.2, grow: c.w * 2.2, life: 0.35, max: 0.35, color: '#ffffffcc', vx: 0, vy: 0, rot: 0 }]);
+    spawn(Array.from({ length: 16 }, () => { const a = rnd(0, 6.28), v = rnd(60, 260); return { kind: 'dot', x: c.x, y: c.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, g: 520, s: rnd(2, 5), life: rnd(0.35, 0.7), max: 0.7, color: cols[(Math.random() * 3) | 0], rot: 0 }; }));
+  },
+  sparkle(sq) {
+    const c = sqCenter(sq); if (!c) return;
+    spawn(Array.from({ length: 18 }, () => { const a = rnd(0, 6.28), v = rnd(40, 200); return { kind: 'star', x: c.x, y: c.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, g: 200, s: rnd(4, 9), life: rnd(0.5, 0.9), max: 0.9, color: ['#ffd84a', '#fff3a0', '#ffb300'][(Math.random() * 3) | 0], rot: rnd(0, 6), vr: rnd(-6, 6) }; }));
+  },
+  confetti() {
+    const cols = ['#81b64c', '#ffd84a', '#ff6b6b', '#6bb5ff', '#c08bff', '#fff'];
+    for (let burst = 0; burst < 3; burst++) setTimeout(() => spawn(Array.from({ length: 70 }, () => {
+      const left = burst !== 1; const x = left ? rnd(0, innerWidth * 0.2) : rnd(innerWidth * 0.4, innerWidth * 0.6);
+      return { kind: 'rect', x: burst === 2 ? innerWidth - rnd(0, innerWidth * 0.2) : x, y: burst === 1 ? -10 : innerHeight * 0.75, vx: burst === 2 ? rnd(-420, -120) : burst === 1 ? rnd(-120, 120) : rnd(120, 420), vy: burst === 1 ? rnd(80, 260) : rnd(-760, -380), g: 700, s: rnd(4, 8), life: rnd(1.6, 2.6), max: 2.6, color: cols[(Math.random() * cols.length) | 0], rot: rnd(0, 6), vr: rnd(-9, 9) };
+    })), burst * 220);
+  },
+  shake(strong) { const b = $('boardBox'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); if (strong) setTimeout(() => b.classList.remove('shake'), 300); },
+};
+function moveFx(san, mv, captured) {
+  if (!mv) return;
+  if (san.includes('x') || captured) fx.capture(mv.to, (document.querySelector(`.sq[data-sq="${mv.to}"] .pc`) || { className: '' }).className.includes('p-w') ? true : false);
+  if (san.includes('=')) fx.sparkle(mv.to);
+  if (/[+#]/.test(san)) fx.shake();
+}
 
 /* ---------- aperturas ---------- */
 const OPEN = [
@@ -140,6 +200,7 @@ function showLobby() {
   $('lobby').classList.toggle('hidden', ADMIN && !App.adminOK);
 }
 function resetLocal() {
+  intro = true; $('boardBox').classList.remove('dim');
   sel = null; premove = null; ann = { arrows: [], marks: [] }; App.hint = null; view = null; overShown = ''; anaOn = false; anaKey = ''; hideEval();
 }
 function handle(m) {
@@ -177,9 +238,10 @@ function handle(m) {
           else if (!(m.status === 'over' && m.result && /Tiempo/.test(m.result.reason))) moveSound(last);
         } else if (m.log.length < prev.log.length) sfx.bad();
         if (m.status === 'over' && prev.status !== 'over' && m.result) setTimeout(() => endSound(m.result, m.you), 250);
-        if (prev.status === 'waiting' && m.status === 'playing') sfx.start();
+        if (prev.status === 'waiting' && m.status === 'playing') { sfx.start(); intro = true; }
+        if (prev.log.length > 0 && m.log.length === 0 && m.status === 'playing') { intro = true; $('boardBox').classList.remove('dim'); }
       }
-      ownLen = -1;
+      ownLenPrev = ownLen; ownLen = -1;
       if (view !== null && (!same || view >= m.fens.length - 1)) view = null;
       const animate = same && m.log.length === prev.log.length + 1 && view === null && (m.you === null || m.you === m.turn);
       clockBase = m.clock ? { w: m.clock.w, b: m.clock.b, at: performance.now(), run: m.status === 'playing' ? m.turn : null } : null;
@@ -193,6 +255,7 @@ function handle(m) {
       }
       render();
       if (animate && m.lastMove && !opt) slide(m.lastMove);
+      if (same && m.log.length > prev.log.length) { const last = m.log[m.log.length - 1] || ''; if (m.log.length !== ownLenPrev) moveFx(last, m.lastMove); else if (/[+#]/.test(last)) fx.shake(); }
       break;
     }
     case 'analysis':
@@ -251,11 +314,12 @@ function render() {
     if (kingSq === name) d.classList.add('chk');
     if (live && premove && (premove.from === name || premove.to === name)) d.classList.add('pre');
     if (legalTo.includes(name)) { d.classList.add('dest'); if (p) d.classList.add('cap'); }
-    if (p) { const e = document.createElement('div'); e.className = 'pc p-' + pkey(p); d.appendChild(e); }
+    if (p) { const e = document.createElement('div'); e.className = 'pc p-' + pkey(p) + (intro ? ' drop' : ''); e.style.setProperty('--i', i); d.appendChild(e); }
     if (i % 8 === 0) { const c = document.createElement('span'); c.className = 'co r'; c.textContent = 8 - r; d.appendChild(c); }
     if (i >= 56) { const c = document.createElement('span'); c.className = 'co f'; c.textContent = 'abcdefgh'[f]; d.appendChild(c); }
     board.appendChild(d);
   }
+  intro = false;
   drawArrows();
   renderBars(parseFen(opt && live ? opt.fen : s.fen));
   renderMoves();
@@ -391,6 +455,7 @@ function renderBars(grid) {
     const cap = lost(o).map((t) => `<img class="ci" alt="" src="${pieceUrl(o, t)}">`).join('');
     const diff = score(c) - score(o);
     const name = s.names[c] || 'Esperando rival…';
+    $(id).className = 'pl' + (s.status === 'playing' && s.turn === c ? ' act' : '');
     $(id).innerHTML = `<span class="av">${esc(name[0] || '?')}</span>` +
       `<span class="pi"><span class="nm"><span class="dot ${s.online[c] ? 'on' : ''}"></span>${esc(name)}${App.color === c ? ' (tú)' : ''}</span>` +
       `<span class="cap">${cap}${diff > 0 ? `<span class="mat">+${diff}</span>` : ''}</span></span>` + (s.clock ? `<span class="clk" data-c="${c}"></span>` : '');
@@ -586,6 +651,8 @@ function sendMove(from, to, promo, animate) {
   const castle = p.toLowerCase() === 'k' && Math.abs(to.charCodeAt(0) - from.charCodeAt(0)) === 2;
   opt = { fen: applyMove(opt ? opt.fen : s.fen, from, to, promo), from, to };
   ownLen = s.log.length + 1; sel = null;
+  if (cap) setTimeout(() => fx.capture(to, colorOf(p) === 'w'), 20);
+  if (promo && p.toLowerCase() === 'p' && /[18]$/.test(to)) setTimeout(() => fx.sparkle(to), 20);
   if (castle) sfx.castle(); else if (promo && /[18]$/.test(to) && p.toLowerCase() === 'p') sfx.promote(); else if (cap) sfx.cap(); else sfx.move();
   if (clockBase && clockBase.run === me) { const now = performance.now(); clockBase[me] -= now - clockBase.at; clockBase.at = now; clockBase.run = me === 'w' ? 'b' : 'w'; }
   App.send({ type: 'move', from, to, promotion: promo });
@@ -774,3 +841,14 @@ function stopVoice(notify) {
 document.addEventListener('click', () => { const a = $('remoteAudio'); if (a.srcObject && a.paused) a.play().catch(() => {}); });
 
 connect();
+
+/* fondo animado del inicio */
+(function () {
+  const d = document.createElement('div'); d.id = 'bgfx';
+  ['wK', 'bQ', 'wN', 'bR', 'wB', 'bP', 'wQ', 'bN'].forEach((k, i) => {
+    const im = document.createElement('img'); im.alt = ''; im.src = `/pieces/cburnett/${k}.svg`;
+    im.style.left = (i * 13 + 4) % 92 + '%'; im.style.top = (i * 29 + 7) % 80 + '%'; im.style.width = 60 + (i * 9) % 50 + 'px';
+    im.style.setProperty('--r', ((i * 37) % 40 - 20) + 'deg'); im.style.animationDelay = -i * 1.3 + 's'; d.appendChild(im);
+  });
+  document.body.prepend(d);
+})();

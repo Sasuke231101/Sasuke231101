@@ -5,7 +5,7 @@
 <title>Admin · Ajedrez</title><link rel="stylesheet" href="/style.css"></head>
 <body data-admin>
 <div id="banner" class="hidden"></div>
-<div id="adminLogin" class="card"><h2>🔐 Acceso admin</h2><input id="aPass" type="password" placeholder="Contraseña de administrador" autocomplete="current-password"><div class="err" id="aErr"></div><button id="aLoginBtn" class="big">Entrar</button></div>
+<div id="adminLogin" class="card"><div class="logo" style="font-size:1.6em">🔐 <span>Acceso admin</span></div><label class="lbl" for="aPass">Contraseña</label><input id="aPass" type="password" placeholder="Contraseña de administrador" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="aLoginBtn" class="btn big">Entrar</button><div class="err" id="aErr" role="alert"></div></div>
 <div id="lobby" class="hidden"><div class="card lob">
   <div class="logo">♞ <span>Ajedrez</span></div>
   <h1>Juega al ajedrez online</h1>
