@@ -29,7 +29,7 @@ const pieceUrl = (c, t) => `/pieces/${S.pieces}/${c}${t.toUpperCase()}.svg`;
 let session = null;
 try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
 let sel = null, flipped = null, iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
-let retry = 0, clockBase = null, overShown = '', drag = null, view = null, tcSel = '10+0', colSel = 'random';
+let retry = 0, clockBase = null, overShown = '', drag = null, view = null, tcSel = '10+0', colSel = 'random', modeSel = 'human', lvlSel = 'medium';
 let opt = null, ownLen = -1, lastTick = -1, pingMs = null;
 let premove = null, ann = { arrows: [], marks: [] }, anaOn = false, anaKey = '', unread = 0, curOffer = null;
 const qRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -268,7 +268,7 @@ function render() {
   else if (s.status === 'waiting') st = '⏳ Esperando al rival… pulsa Invitar para compartir el enlace';
   else if (s.status === 'over') { const r = s.result; st = r.winner ? `🏁 ${r.reason}. Ganan ${r.winner === 'w' ? 'blancas' : 'negras'}` : `🤝 ${r.reason}`; }
   else if (!me) st = `👁 Observando · turno de ${s.turn === 'w' ? 'blancas' : 'negras'}`;
-  else st = s.turn === me && !opt ? '✅ Tu turno' : (premove ? 'Premovimiento listo' : 'Turno del rival');
+  else st = s.turn === me && !opt ? '✅ Tu turno' : (premove ? 'Premovimiento listo' : (s.ai ? '🤖 Pensando…' : 'Turno del rival'));
   if (live && s.check && s.status === 'playing') st += ' · ¡Jaque!';
   $('status').textContent = st;
 
@@ -281,12 +281,14 @@ function render() {
   $('offers').classList.toggle('hidden', !curOffer);
   $('offerTxt').textContent = curOffer === 'draw' ? 'El rival ofrece tablas' : 'El rival pide deshacer su jugada';
   $('drawBtn').disabled = !playing || s.drawOffer === me;
-  $('drawBtn').textContent = s.drawOffer === me ? '½ Ofrecidas' : '½ Tablas';
+  if (s.ai) $('drawBtn').disabled = !playing;
+  $('drawBtn').textContent = s.drawOffer === me && !s.ai ? '½ Ofrecidas' : '½ Tablas';
   $('tbkBtn').disabled = !playing || s.takebackOffer === me || s.log.length < (s.turn === me ? 2 : 1);
   $('tbkBtn').textContent = s.takebackOffer === me ? '↶ Pedido…' : '↶ Deshacer';
   $('resignBtn').disabled = !playing;
   $('resignBtn').textContent = s.log.length < 2 ? '🚫 Abortar' : '🏳 Abandonar';
   $('micBtn').disabled = !me;
+  $('chatCard').classList.toggle('hidden', !!s.ai); $('tbInv').disabled = !!s.ai;
   $('leaveBtn').textContent = me && s.status === 'playing' && s.log.length ? 'Abandonar y salir' : 'Salir';
   $('tbAna').disabled = !(s.status === 'over' || ADMIN);
   const n = s.fens.length - 1, cp = curPly();
@@ -344,7 +346,7 @@ function renderMoves() {
 function renderInfo() {
   const s = App.state;
   const row = (a, b) => `<div><span>${a}</span><span>${esc(b)}</span></div>`;
-  $('tabInfo').innerHTML = row('Sala', s.code) + row('Ritmo', tcLabel(s.tcKey)) + row('Blancas', s.names.w || '—') + row('Negras', s.names.b || '—') +
+  $('tabInfo').innerHTML = row('Sala', s.code) + row('Ritmo', tcLabel(s.tcKey)) + (s.ai ? row('Rival', 'Computadora') : '') + row('Blancas', s.names.w || '—') + row('Negras', s.names.b || '—') +
     row('Apertura', openingName(s.log) || '—') + row('Jugadas', Math.ceil(s.log.length / 2)) + row('Espectadores', s.spectators) +
     (pingMs != null ? row('Latencia', pingMs + ' ms') : '') + row('Estado', s.status === 'waiting' ? 'Esperando' : s.status === 'playing' ? 'En juego' : 'Terminada');
 }
@@ -632,7 +634,12 @@ $('name').value = savedName;
 const getName = () => { const n = $('name').value.trim() || 'Jugador'; localStorage.setItem('chess-name', n); return n; };
 document.querySelectorAll('#tcGrid .pill').forEach((b) => (b.onclick = () => { tcSel = b.dataset.tc; document.querySelectorAll('#tcGrid .pill').forEach((x) => x.classList.toggle('on', x === b)); }));
 document.querySelectorAll('#colGrid .pill').forEach((b) => (b.onclick = () => { colSel = b.dataset.col; document.querySelectorAll('#colGrid .pill').forEach((x) => x.classList.toggle('on', x === b)); }));
-$('createBtn').onclick = () => { session = null; App.send({ type: 'create', name: getName(), color: colSel, tc: tcSel }); };
+document.querySelectorAll('#modeGrid .pill').forEach((b) => (b.onclick = () => {
+  modeSel = b.dataset.mode; document.querySelectorAll('#modeGrid .pill').forEach((x) => x.classList.toggle('on', x === b));
+  $('aiLevels').classList.toggle('hidden', modeSel !== 'ai'); $('createBtn').textContent = modeSel === 'ai' ? 'Jugar contra la computadora' : 'Jugar';
+}));
+document.querySelectorAll('#lvlGrid .pill').forEach((b) => (b.onclick = () => { lvlSel = b.dataset.lvl; document.querySelectorAll('#lvlGrid .pill').forEach((x) => x.classList.toggle('on', x === b)); }));
+$('createBtn').onclick = () => { session = null; App.send({ type: 'create', name: getName(), color: colSel, tc: tcSel, ai: modeSel === 'ai' ? lvlSel : undefined }); };
 $('joinBtn').onclick = () => {
   const code = $('codeIn').value.trim().toUpperCase();
   if (!code) return ($('lobbyErr').textContent = 'Escribe el código de la sala');

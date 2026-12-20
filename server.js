@@ -79,6 +79,11 @@ const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 6; i++) c += 
 const newToken = () => crypto.randomBytes(16).toString('hex');
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
 const SQ = /^[a-h][1-8]$/;
+const LEVELS = {
+  easy: { elo: 1320, blunder: 0.45, label: 'Fácil' }, medium: { elo: 1320, blunder: 0.15, label: 'Medio' },
+  hard: { elo: 1700, blunder: 0.04, label: 'Difícil' }, expert: { elo: 2300, blunder: 0, label: 'Experto' }, max: { elo: 0, blunder: 0, label: 'Máximo' },
+};
+const isReal = (seat) => !!(seat && seat.ws && !seat.ws.isAI);
 const TIME_CONTROLS = { none: null, '1+0': [60, 0], '3+2': [180, 2], '5+0': [300, 0], '10+0': [600, 0], '15+10': [900, 10] };
 
 function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
@@ -106,6 +111,42 @@ function createRoom(color, tcKey) {
   return room;
 }
 
+function seatAI(room, color, level) {
+  room.ai = { color, level };
+  room.seats[color] = { token: null, name: `Stockfish · ${LEVELS[level].label}`, ws: { readyState: 0, isAI: true }, offlineAt: 0 };
+  startIfReady(room);
+}
+function aiMoveIfNeeded(room) {
+  const ai = room.ai;
+  if (!ai || room.aiBusy || room.status !== 'playing' || room.chess.turn() !== ai.color) return;
+  room.aiBusy = true;
+  const fenAt = room.chess.fen(), lv = LEVELS[ai.level];
+  const delay = lv.elo && lv.elo < 2000 ? 500 + Math.random() * 1200 : 300 + Math.random() * 600;
+  setTimeout(async () => {
+    try {
+      if (room.chess.fen() !== fenAt || room.status !== 'playing') return;
+      let mv;
+      if (Math.random() < lv.blunder) {
+        const ms = room.chess.moves({ verbose: true }); const m = ms[crypto.randomInt(ms.length)];
+        mv = { from: m.from, to: m.to, promotion: m.promotion || null };
+      } else mv = await analyze(fenAt, { elo: lv.elo, movetime: lv.elo ? 350 : 900 });
+      if (mv && room.chess.fen() === fenAt && room.status === 'playing') {
+        playMove(room, ai.color, mv.from, mv.to, mv.promotion || undefined);
+        broadcastState(room);
+      }
+    } catch (e) { console.error('ai', e); }
+    finally { room.aiBusy = false; aiMoveIfNeeded(room); }
+  }, delay);
+}
+function doTakeback(room, req) { // deshace la última jugada de `req`
+  const c = room.chess, n = c.turn() === req ? 2 : 1;
+  if (room.snapshots.length >= n) {
+    for (let i = 0; i < n; i++) { c.load(room.snapshots.pop()); room.log.pop(); room.moves.pop(); room.times.pop(); }
+    room.lastMove = room.moves.length ? room.moves[room.moves.length - 1] : null;
+    room.turnStart = Date.now();
+  }
+  room.takebackOffer = null; room.drawOffer = null;
+}
 function startIfReady(room) {
   if (room.status === 'waiting' && room.seats.w && room.seats.b) { room.status = 'playing'; room.turnStart = Date.now(); }
 }
@@ -150,7 +191,7 @@ function stateFor(room, ws) {
     online: { w: !!(room.seats.w && room.seats.w.ws), b: !!(room.seats.b && room.seats.b.ws) },
     offlineFor: { w: offlineFor(room.seats.w), b: offlineFor(room.seats.b) },
     drawOffer: room.drawOffer, rematchOffer: room.rematchOffer, spectators: room.spectators.size,
-    tcKey: room.tcKey, clock: liveClock(room),
+    tcKey: room.tcKey, clock: liveClock(room), ai: !!room.ai,
   };
   if (color && room.status === 'playing' && c.turn() === color) s.legal = legalMap(room);
   return s;
@@ -175,6 +216,7 @@ function broadcastState(room) {
   for (const ws of everyone(room)) send(ws, stateFor(room, ws));
   pushAdminRooms();
   autoplayIfNeeded(room);
+  aiMoveIfNeeded(room);
 }
 function sys(room, text) {
   const m = { from: 'sistema', text, t: Date.now(), sys: true };
@@ -415,6 +457,7 @@ wss.on('connection', (ws, req) => {
           const pick = msg.color === 'w' || msg.color === 'b' ? msg.color : (crypto.randomInt(2) ? 'w' : 'b');
           const room = createRoom(pick, String(msg.tc));
           seat(room, pick, ws, clean(msg.name, 20) || 'Jugador', newToken());
+          if (typeof msg.ai === 'string' && LEVELS[msg.ai]) seatAI(room, pick === 'w' ? 'b' : 'w', msg.ai);
           return broadcastState(room);
         }
         case 'join': {
@@ -473,6 +516,13 @@ wss.on('connection', (ws, req) => {
         case 'draw': {
           const room = ws.room;
           if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'playing') return;
+          if (room.ai) { // la computadora acepta si está peor
+            const best = await analyze(room.chess.fen(), { movetime: 300 });
+            const v = best ? (best.eval.kind === 'mate' ? Math.sign(best.eval.v) * 10000 : best.eval.v) : 0;
+            if ((room.ai.color === 'w' ? v : -v) <= -60) endGame(room, null, 'Tablas por acuerdo');
+            else send(ws, { type: 'error', error: 'La computadora rechazó las tablas' });
+            return broadcastState(room);
+          }
           if (room.drawOffer && room.drawOffer !== ws.color) endGame(room, null, 'Tablas por acuerdo');
           else room.drawOffer = ws.color;
           return broadcastState(room);
@@ -493,15 +543,9 @@ wss.on('connection', (ws, req) => {
         case 'takeback': {
           const room = ws.room;
           if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'playing') return;
-          if (room.takebackOffer && room.takebackOffer !== ws.color) { // aceptar: se deshace la última jugada del que lo pidió
-            const req = room.takebackOffer, c = room.chess;
-            const n = c.turn() === req ? 2 : 1;
-            if (room.snapshots.length >= n) {
-              for (let i = 0; i < n; i++) { c.load(room.snapshots.pop()); room.log.pop(); room.moves.pop(); room.times.pop(); }
-              room.lastMove = room.moves.length ? room.moves[room.moves.length - 1] : null;
-              room.turnStart = Date.now();
-            }
-            room.takebackOffer = null; room.drawOffer = null;
+          if (room.ai) { if (room.log.length) doTakeback(room, ws.color); }
+          else if (room.takebackOffer && room.takebackOffer !== ws.color) {
+            doTakeback(room, room.takebackOffer);
           } else if (room.log.length) room.takebackOffer = ws.color;
           return broadcastState(room);
         }
@@ -524,10 +568,11 @@ wss.on('connection', (ws, req) => {
         case 'rematch': {
           const room = ws.room;
           if (!room || !ws.color || ws.ghost || ws.spectating || room.status !== 'over') return;
-          if (room.rematchOffer && room.rematchOffer !== ws.color) {
+          if (room.ai || (room.rematchOffer && room.rematchOffer !== ws.color)) {
             room.chess = new Chess(); room.snapshots = []; room.log = []; room.moves = []; room.times = []; room.lastMove = null; room.takebackOffer = null;
             room.result = null; room.rematchOffer = null; room.drawOffer = null; room.status = 'playing';
             [room.seats.w, room.seats.b] = [room.seats.b, room.seats.w];
+            if (room.ai) room.ai.color = room.ai.color === 'w' ? 'b' : 'w';
             if (room.tc) room.clock = { w: room.tc.base, b: room.tc.base };
             room.turnStart = Date.now();
             for (const k of ['w', 'b']) { const s = room.seats[k]; if (s && s.ws) { s.ws.color = k; send(s.ws, { type: 'joined', code: room.code, color: k, token: s.token, chat: room.chat, ice: ICE }); } }
@@ -547,7 +592,7 @@ wss.on('connection', (ws, req) => {
           if (room && ws.color && !ws.ghost && !ws.spectating) {
             if (room.status === 'playing' && room.log.length) { endGame(room, ws.color === 'w' ? 'b' : 'w', `${ws.name} abandonó la partida`); }
             const opp = room.seats[ws.color === 'w' ? 'b' : 'w'];
-            if (!opp) { leaveCurrent(ws, true); rooms.delete(room.code); return pushAdminRooms(); }
+            if (!opp || room.ai) { leaveCurrent(ws, true); rooms.delete(room.code); return pushAdminRooms(); }
           }
           return leaveCurrent(ws, false);
         }
@@ -575,7 +620,7 @@ setInterval(() => { // latido y limpieza
   for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
   const now = Date.now();
   for (const [code, r] of rooms) {
-    const empty = !(r.seats.w && r.seats.w.ws) && !(r.seats.b && r.seats.b.ws) && !r.spectators.size && !r.ghosts.size;
+    const empty = !isReal(r.seats.w) && !isReal(r.seats.b) && !r.spectators.size && !r.ghosts.size;
     if ((empty && now - r.touched > 30 * 60_000) || now - r.touched > 6 * 3600_000) rooms.delete(code);
   }
   // refresca clientes con jugador desconectado (cuenta atrás de abandono)

@@ -153,3 +153,19 @@ test('deshacer pedido, abortar, rechazar y tiempos por jugada', async () => {
   p.a.tx({ type: 'analyze', ply: 1 }); await sl(1500);
   const an = p.a.last('analysis'); assert.ok(an && an.move && an.ply === 1);
 });
+
+test('modo contra la computadora', async () => {
+  const a = await client(); a.tx({ type: 'create', name: 'Yo', color: 'w', tc: 'none', ai: 'easy' }); await sl(150);
+  assert.equal(a.last('state').ai, true); assert.equal(a.last('state').status, 'playing');
+  assert.match(a.last('state').names.b, /Stockfish/);
+  a.tx({ type: 'move', from: 'e2', to: 'e4' }); await sl(3500);
+  assert.equal(a.last('state').log.length, 2, 'la IA respondió');
+  a.tx({ type: 'takeback' }); await sl(150);
+  assert.equal(a.last('state').log.length, 0, 'deshacer es inmediato contra la IA');
+  a.tx({ type: 'move', from: 'd2', to: 'd4' }); await sl(3500);
+  a.tx({ type: 'resign' }); await sl(100);
+  a.tx({ type: 'rematch' }); await sl(3500);
+  const st = a.last('state'); assert.equal(st.status, 'playing'); assert.equal(st.you, 'b');
+  assert.equal(st.log.length >= 1, true, 'tras la revancha la IA (ahora blancas) abre');
+  a.tx({ type: 'leave' });
+});

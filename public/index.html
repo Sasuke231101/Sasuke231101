@@ -12,6 +12,19 @@
   <label class="lbl" for="name">Tu nombre</label>
   <input id="name" placeholder="Escribe tu nombre" maxlength="20" autocomplete="nickname">
   <div id="createRow">
+    <label class="lbl">Rival</label>
+    <div id="modeGrid" class="grid3" style="grid-template-columns:1fr 1fr">
+      <button type="button" class="pill on" data-mode="human"><b>👤 Amigo</b><small>Con código</small></button>
+      <button type="button" class="pill" data-mode="ai"><b>🤖 Computadora</b><small>Stockfish</small></button>
+    </div>
+    <div id="aiLevels" class="hidden"><label class="lbl">Nivel de la computadora</label>
+      <div id="lvlGrid" class="grid3">
+        <button type="button" class="pill" data-lvl="easy"><b>Fácil</b><small>≈ 800</small></button>
+        <button type="button" class="pill on" data-lvl="medium"><b>Medio</b><small>≈ 1200</small></button>
+        <button type="button" class="pill" data-lvl="hard"><b>Difícil</b><small>≈ 1700</small></button>
+        <button type="button" class="pill" data-lvl="expert"><b>Experto</b><small>≈ 2300</small></button>
+        <button type="button" class="pill" data-lvl="max"><b>Máximo</b><small>≈ 3000+</small></button>
+      </div></div>
     <label class="lbl">Control de tiempo</label>
     <div id="tcGrid" class="grid3">
       <button type="button" class="pill" data-tc="1+0"><b>1 min</b><small>Bala</small></button>
@@ -64,7 +77,7 @@
         <button class="ib txt" id="leaveBtn">Salir</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="chatCard">
       <div id="chatHead"><span>💬 Chat <em id="unread" class="hidden"></em></span><span id="chev">▾</span></div>
       <div id="chatBody">
         <div class="ctrl"><button id="micBtn" class="btn sec sm">🎤 Activar voz</button><button id="muteBtn" class="btn sec sm hidden">Silenciar</button><span id="voiceState"></span></div>
