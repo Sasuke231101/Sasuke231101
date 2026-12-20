@@ -79,6 +79,12 @@ const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 6; i++) c += 
 const newToken = () => crypto.randomBytes(16).toString('hex');
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
 const SQ = /^[a-h][1-8]$/;
+// Acepta el código tal cual, con espacios/invisibles, en minúsculas o dentro de un enlace pegado
+function normCode(v) {
+  let t = String(v == null ? '' : v);
+  const m = /room=([A-Za-z0-9]+)/.exec(t); if (m) t = m[1];
+  return t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
 const LEVELS = {
   easy: { elo: 1320, blunder: 0.45, label: 'Fácil' }, medium: { elo: 1320, blunder: 0.15, label: 'Medio' },
   hard: { elo: 1700, blunder: 0.04, label: 'Difícil' }, expert: { elo: 2300, blunder: 0, label: 'Experto' }, max: { elo: 0, blunder: 0, label: 'Máximo' },
@@ -461,8 +467,8 @@ wss.on('connection', (ws, req) => {
           return broadcastState(room);
         }
         case 'join': {
-          const room = rooms.get(clean(msg.code, 8).toUpperCase());
-          if (!room) return send(ws, { type: 'error', error: 'Esa sala no existe o ya expiró', gone: true });
+          const room = rooms.get(normCode(msg.code));
+          if (!room) return send(ws, { type: 'error', error: 'Esa sala no existe o ya expiró. Revisa el código o pide uno nuevo.', gone: true });
           for (const k of ['w', 'b']) { // reconexión
             const s = room.seats[k];
             if (s && msg.token && typeof msg.token === 'string' && safeEqual(s.token, msg.token)) {
@@ -615,6 +621,12 @@ setInterval(() => { // relojes
     }
   }
 }, 250);
+
+if (process.env.RENDER_EXTERNAL_URL) { // el plan gratis duerme tras 15 min sin tráfico HTTP: evitarlo mientras haya conexiones
+  setInterval(() => {
+    if (wss.clients.size > 0 || rooms.size > 0) fetch(process.env.RENDER_EXTERNAL_URL + '/healthz').catch(() => {});
+  }, 8 * 60_000).unref();
+}
 
 setInterval(() => { // latido y limpieza
   for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }

@@ -707,8 +707,10 @@ document.querySelectorAll('#modeGrid .pill').forEach((b) => (b.onclick = () => {
 }));
 document.querySelectorAll('#lvlGrid .pill').forEach((b) => (b.onclick = () => { lvlSel = b.dataset.lvl; document.querySelectorAll('#lvlGrid .pill').forEach((x) => x.classList.toggle('on', x === b)); }));
 $('createBtn').onclick = () => { session = null; App.send({ type: 'create', name: getName(), color: colSel, tc: tcSel, ai: modeSel === 'ai' ? lvlSel : undefined }); };
+const normCode = (v) => { let t = String(v || ''); const m = /room=([A-Za-z0-9]+)/.exec(t); if (m) t = m[1]; return t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); };
+$('codeIn').addEventListener('input', () => { const c = normCode($('codeIn').value); if (c !== $('codeIn').value) $('codeIn').value = c; });
 $('joinBtn').onclick = () => {
-  const code = $('codeIn').value.trim().toUpperCase();
+  const code = normCode($('codeIn').value);
   if (!code) return ($('lobbyErr').textContent = 'Escribe el código de la sala');
   session = null; App.send({ type: 'join', code, name: getName() });
 };

@@ -169,3 +169,12 @@ test('modo contra la computadora', async () => {
   assert.equal(st.log.length >= 1, true, 'tras la revancha la IA (ahora blancas) abre');
   a.tx({ type: 'leave' });
 });
+
+test('unirse por código tolera espacios, minúsculas, invisibles y enlaces', async () => {
+  const a = await client(); a.tx({ type: 'create', name: 'A', color: 'w', tc: 'none' }); await sl(80);
+  const code = a.last('joined').code;
+  for (const v of [code.toLowerCase(), ` ${code} `, code + '\u200b', code.slice(0, 3) + ' ' + code.slice(3), `https://x.onrender.com/?room=${code}`, code + '\n']) {
+    const b = await client(); b.tx({ type: 'join', code: v, name: 'B' }); await sl(80);
+    assert.ok(b.last('joined'), 'no entró con ' + JSON.stringify(v)); b.close();
+  }
+});
