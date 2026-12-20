@@ -373,6 +373,7 @@ const fails = new Map(); let globalFails = { n: 0, until: 0 };
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
 wss.on('connection', (ws, req) => {
+  try { req.socket.setNoDelay(true); } catch {}
   ws.isAlive = true; ws.ip = clientIp(req); ws.lastChat = 0; ws.msgCount = 0; ws.msgWin = Date.now();
   ws.on('pong', () => { ws.isAlive = true; });
 
@@ -407,6 +408,7 @@ wss.on('connection', (ws, req) => {
       }
 
       switch (msg.type) {
+        case 'ping': return send(ws, { type: 'pong', t: msg.t });
         case 'create': {
           if (rooms.size >= MAX_ROOMS) return send(ws, { type: 'error', error: 'Servidor lleno, inténtalo más tarde' });
           leaveCurrent(ws, true);

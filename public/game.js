@@ -30,26 +30,64 @@ let session = null;
 try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
 let sel = null, flipped = null, iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
 let retry = 0, clockBase = null, overShown = '', drag = null, view = null, tcSel = '10+0', colSel = 'random';
+let opt = null, ownLen = -1, lastTick = -1, pingMs = null;
 let premove = null, ann = { arrows: [], marks: [] }, anaOn = false, anaKey = '', unread = 0, curOffer = null;
 const qRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const savedName = localStorage.getItem('chess-name') || '';
 
-/* ---------- sonido ---------- */
-let actx = null;
-function beep(freq, dur = 0.08, type = 'sine', vol = 0.12, delay = 0) {
+/* ---------- sonido (sintetizado: golpe de madera, ruido filtrado) ---------- */
+let actx = null, noiseBuf = null;
+function ctx() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => addEventListener(ev, () => { try { ctx(); } catch {} }, { passive: true }));
+function tap({ f = 1200, q = 1.2, d = 0.07, v = 0.6, delay = 0, thump = 0 }) {
   if (!S.sound) return;
   try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
-    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+    const c = ctx(), t = c.currentTime + delay;
+    if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 0.2, c.sampleRate); const a = noiseBuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+    const src = c.createBufferSource(); src.buffer = noiseBuf;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    src.connect(bp).connect(g).connect(c.destination); src.start(t); src.stop(t + d + 0.02);
+    if (thump) {
+      const o = c.createOscillator(), og = c.createGain();
+      o.frequency.setValueAtTime(thump, t); o.frequency.exponentialRampToValueAtTime(thump * 0.45, t + d);
+      og.gain.setValueAtTime(v * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(og).connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+    }
+  } catch {}
+}
+function note(freq, dur = 0.12, type = 'sine', vol = 0.12, delay = 0) {
+  if (!S.sound) return;
+  try {
+    const c = ctx(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime + delay;
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
   } catch {}
 }
 const sfx = {
-  move: () => beep(300, 0.06, 'triangle', 0.18), cap: () => { beep(200, 0.09, 'sawtooth', 0.12); beep(140, 0.1, 'triangle', 0.15, 0.03); },
-  check: () => { beep(660, 0.1, 'square', 0.07); beep(880, 0.12, 'square', 0.07, 0.1); },
-  end: () => { beep(523, 0.15, 'sine', 0.15); beep(392, 0.25, 'sine', 0.15, 0.15); }, msg: () => beep(900, 0.05, 'sine', 0.08),
+  move: () => tap({ f: 1500, d: 0.07, v: 0.7, thump: 210 }),
+  cap: () => { tap({ f: 800, q: 0.9, d: 0.13, v: 1, thump: 150 }); tap({ f: 2200, d: 0.05, v: 0.5, delay: 0.012 }); },
+  castle: () => { sfx.move(); setTimeout(sfx.move, 110); },
+  promote: () => { sfx.move(); note(660, 0.1, 'triangle', 0.1, 0.06); note(990, 0.16, 'triangle', 0.1, 0.14); },
+  check: () => { note(880, 0.1, 'triangle', 0.09, 0.05); note(1175, 0.18, 'triangle', 0.09, 0.14); },
+  premove: () => tap({ f: 1000, d: 0.05, v: 0.35, thump: 160 }),
+  start: () => { note(523, 0.12, 'sine', 0.1); note(784, 0.2, 'sine', 0.1, 0.12); },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => note(f, 0.22, 'triangle', 0.1, i * 0.1)),
+  lose: () => [440, 392, 330, 262].forEach((f, i) => note(f, 0.26, 'triangle', 0.1, i * 0.12)),
+  draw: () => { note(523, 0.2, 'sine', 0.1); note(523, 0.3, 'sine', 0.1, 0.2); },
+  tick: () => tap({ f: 2600, q: 3, d: 0.03, v: 0.25 }),
+  msg: () => { note(1100, 0.06, 'sine', 0.07); note(1500, 0.08, 'sine', 0.06, 0.06); },
+  bad: () => note(150, 0.15, 'sawtooth', 0.08),
 };
+function moveSound(san) {
+  if (/^O-O/.test(san)) sfx.castle(); else if (san.includes('=')) sfx.promote(); else if (san.includes('x')) sfx.cap(); else sfx.move();
+  if (/[+#]/.test(san)) sfx.check();
+}
+function endSound(r, me) { if (!r.winner) sfx.draw(); else if (!me || r.winner === me) sfx.win(); else sfx.lose(); }
 
 /* ---------- aperturas ---------- */
 const OPEN = [
@@ -96,6 +134,7 @@ function connect() {
   };
 }
 
+setInterval(() => App.send({ type: 'ping', t: Date.now() }), 4000);
 function showLobby() {
   $('game').classList.add('hidden'); $('over').classList.add('hidden');
   $('lobby').classList.toggle('hidden', ADMIN && !App.adminOK);
@@ -105,7 +144,9 @@ function resetLocal() {
 }
 function handle(m) {
   switch (m.type) {
+    case 'pong': pingMs = Date.now() - m.t; break;
     case 'error':
+      if (opt) { opt = null; sfx.bad(); render(); }
       $('lobbyErr').textContent = m.error;
       if (m.gone) { session = null; localStorage.removeItem(SKEY); if (App.state) exitRoom(); }
       if (App.state) App.flash(m.error);
@@ -125,16 +166,20 @@ function handle(m) {
       break;
     }
     case 'state': {
-      m._at = performance.now();
+      m._at = performance.now(); opt = null;
       const prev = App.state; App.state = m; App.color = m.you; sel = null;
       const same = prev && prev.code === m.code;
       if (same && m.log.length !== prev.log.length) ann = { arrows: [], marks: [] };
       if (same) {
+        const last = m.log[m.log.length - 1] || '';
         if (m.log.length > prev.log.length) {
-          const last = m.log[m.log.length - 1] || '';
-          if (m.status === 'over' && m.result) sfx.end(); else if (/\+|#/.test(last)) sfx.check(); else if (/x/.test(last)) sfx.cap(); else sfx.move();
-        } else if (m.status === 'over' && prev.status !== 'over') sfx.end();
+          if (m.log.length === ownLen) { if (/[+#]/.test(last)) sfx.check(); }
+          else if (!(m.status === 'over' && m.result && /Tiempo/.test(m.result.reason))) moveSound(last);
+        } else if (m.log.length < prev.log.length) sfx.bad();
+        if (m.status === 'over' && prev.status !== 'over' && m.result) setTimeout(() => endSound(m.result, m.you), 250);
+        if (prev.status === 'waiting' && m.status === 'playing') sfx.start();
       }
+      ownLen = -1;
       if (view !== null && (!same || view >= m.fens.length - 1)) view = null;
       const animate = same && m.log.length === prev.log.length + 1 && view === null && (m.you === null || m.you === m.turn);
       clockBase = m.clock ? { w: m.clock.w, b: m.clock.b, at: performance.now(), run: m.status === 'playing' ? m.turn : null } : null;
@@ -143,11 +188,11 @@ function handle(m) {
         const pm = premove; premove = null;
         if (m.status === 'playing' && m.you && m.turn === m.you && m.legal && (m.legal[pm.from] || []).includes(pm.to)) {
           const p = parseFen(m.fen)[8 - +pm.from[1]][pm.from.charCodeAt(0) - 97];
-          App.send({ type: 'move', from: pm.from, to: pm.to, promotion: p && p.toLowerCase() === 'p' && /[18]$/.test(pm.to) ? 'q' : undefined });
+          sendMove(pm.from, pm.to, p && p.toLowerCase() === 'p' && /[18]$/.test(pm.to) ? 'q' : undefined, false);
         }
       }
       render();
-      if (animate && m.lastMove) slide(m.lastMove);
+      if (animate && m.lastMove && !opt) slide(m.lastMove);
       break;
     }
     case 'analysis':
@@ -175,12 +220,12 @@ function parseFen(fen) {
   });
 }
 const sqName = (r, f) => 'abcdefgh'[f] + (8 - r);
-const pieceAt = (sq) => parseFen(App.state.fen)[8 - +sq[1]][sq.charCodeAt(0) - 97];
+const pieceAt = (sq) => parseFen(opt ? opt.fen : App.state.fen)[8 - +sq[1]][sq.charCodeAt(0) - 97];
 const colorOf = (p) => (p === p.toUpperCase() ? 'w' : 'b');
 const isFlipped = () => (flipped === null ? App.color === 'b' : flipped);
 const pkey = (p) => colorOf(p) + p.toUpperCase();
 const curPly = () => (view === null ? App.state.fens.length - 1 : view);
-const shownFen = () => (view === null ? App.state.fen : App.state.fens[view]);
+const shownFen = () => (view === null ? (opt ? opt.fen : App.state.fen) : App.state.fens[view]);
 const tcLabel = (k) => (k === 'none' ? 'Sin reloj' : k.replace('+', ' | ') + (k.includes('+') ? '' : ' min'));
 
 function render() {
@@ -188,14 +233,14 @@ function render() {
   const live = view === null;
   const flip = isFlipped();
   const fen = shownFen();
-  const last = live ? s.lastMove : (view > 0 ? s.moves[view - 1] : null);
+  const last = live ? (opt ? { from: opt.from, to: opt.to } : s.lastMove) : (view > 0 ? s.moves[view - 1] : null);
   const grid = parseFen(fen);
   const board = $('board'); board.innerHTML = '';
   let kingSq = null;
-  if (live && s.check) for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+  if (live && !opt && s.check) for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const p = grid[r][f]; if (p && p.toLowerCase() === 'k' && colorOf(p) === s.turn) kingSq = sqName(r, f);
   }
-  const legalTo = live && S.legal && sel && s.legal ? s.legal[sel] || [] : [];
+  const legalTo = live && !opt && S.legal && sel && s.legal ? s.legal[sel] || [] : [];
   for (let i = 0; i < 64; i++) {
     const r = flip ? 7 - Math.floor(i / 8) : Math.floor(i / 8), f = flip ? 7 - (i % 8) : i % 8;
     const name = sqName(r, f), p = grid[r][f];
@@ -212,7 +257,7 @@ function render() {
     board.appendChild(d);
   }
   drawArrows();
-  renderBars(parseFen(s.fen));
+  renderBars(parseFen(opt && live ? opt.fen : s.fen));
   renderMoves();
   renderInfo();
   $('evalBar').classList.toggle('flip', flip);
@@ -223,7 +268,7 @@ function render() {
   else if (s.status === 'waiting') st = '⏳ Esperando al rival… pulsa Invitar para compartir el enlace';
   else if (s.status === 'over') { const r = s.result; st = r.winner ? `🏁 ${r.reason}. Ganan ${r.winner === 'w' ? 'blancas' : 'negras'}` : `🤝 ${r.reason}`; }
   else if (!me) st = `👁 Observando · turno de ${s.turn === 'w' ? 'blancas' : 'negras'}`;
-  else st = s.turn === me ? '✅ Tu turno' : (premove ? 'Premovimiento listo' : 'Turno del rival');
+  else st = s.turn === me && !opt ? '✅ Tu turno' : (premove ? 'Premovimiento listo' : 'Turno del rival');
   if (live && s.check && s.status === 'playing') st += ' · ¡Jaque!';
   $('status').textContent = st;
 
@@ -271,9 +316,15 @@ function renderMoves() {
   const s = App.state, box = $('moves'), cp = curPly();
   const keep = box.scrollTop, atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   box.textContent = '';
+  const strip = $('strip'); strip.textContent = '';
   const op = openingName(s.log);
   $('opening').innerHTML = op ? `📖 <b>${esc(op)}</b>` : (s.log.length ? '' : 'Haz tu primera jugada');
   if (!s.log.length) return;
+  s.log.forEach((san, k) => {
+    if (k % 2 === 0) { const n = document.createElement('span'); n.textContent = k / 2 + 1 + '.'; strip.appendChild(n); }
+    const b = document.createElement('button'); b.innerHTML = sanHtml(san, k); if (cp === k + 1) b.classList.add('cur'); b.onclick = () => goto(k + 1); strip.appendChild(b);
+  });
+  const sc = strip.querySelector('.cur'); if (sc) strip.scrollLeft = sc.offsetLeft - strip.clientWidth / 2;
   for (let i = 0; i < s.log.length; i += 2) {
     const row = document.createElement('div'); row.className = 'r';
     const n = document.createElement('span'); n.className = 'n'; n.textContent = i / 2 + 1; row.appendChild(n);
@@ -295,7 +346,7 @@ function renderInfo() {
   const row = (a, b) => `<div><span>${a}</span><span>${esc(b)}</span></div>`;
   $('tabInfo').innerHTML = row('Sala', s.code) + row('Ritmo', tcLabel(s.tcKey)) + row('Blancas', s.names.w || '—') + row('Negras', s.names.b || '—') +
     row('Apertura', openingName(s.log) || '—') + row('Jugadas', Math.ceil(s.log.length / 2)) + row('Espectadores', s.spectators) +
-    row('Estado', s.status === 'waiting' ? 'Esperando' : s.status === 'playing' ? 'En juego' : 'Terminada');
+    (pingMs != null ? row('Latencia', pingMs + ' ms') : '') + row('Estado', s.status === 'waiting' ? 'Esperando' : s.status === 'playing' ? 'En juego' : 'Terminada');
 }
 document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
@@ -356,6 +407,7 @@ function tickClocks() {
   const el = performance.now() - clockBase.at;
   document.querySelectorAll('.clk').forEach((e) => {
     const c = e.dataset.c; const ms = clockBase[c] - (clockBase.run === c ? el : 0);
+    if (clockBase.run === c && c === App.color && ms > 0 && ms < 10000) { const sec = Math.ceil(ms / 1000); if (sec !== lastTick) { lastTick = sec; sfx.tick(); } }
     e.textContent = fmt(ms); e.classList.toggle('run', clockBase.run === c); e.classList.toggle('low', ms < 20000 && clockBase.run === c);
   });
 }
@@ -463,13 +515,13 @@ $('board').addEventListener('pointerdown', (e) => {
     return;
   }
   if (s.status !== 'playing' || !me) return;
-  if (s.turn === me) {
+  if (s.turn === me && !opt) {
     premove = null;
     if (sel && s.legal && (s.legal[sel] || []).includes(name)) { e.preventDefault(); return tryMove(sel, name); }
     if (p && canMoveFrom(name)) { sel = name; render(); startDrag(e, name, p, null); } else { sel = null; render(); }
   } else if (S.premove) {
     if (sel && sel !== name && !(p && colorOf(p) === me)) {
-      if (pseudoOk(sel, name)) premove = { from: sel, to: name };
+      if (pseudoOk(sel, name)) { premove = { from: sel, to: name }; sfx.premove(); }
       sel = null; render(); return;
     }
     if (p && colorOf(p) === me) { sel = name; premove = null; render(); startDrag(e, name, p, 'pre'); }
@@ -493,7 +545,11 @@ function startDrag(e, from, p, mode) {
       document.body.appendChild(drag.el);
       const src = document.querySelector(`.sq[data-sq="${from}"]`); if (src) src.classList.add('src');
     }
-    if (drag.el) { drag.el.style.left = ev.clientX + 'px'; drag.el.style.top = ev.clientY + 'px'; }
+    if (drag.el) {
+      drag.el.style.left = ev.clientX + 'px'; drag.el.style.top = ev.clientY + 'px';
+      const h = squareAt(ev.clientX, ev.clientY);
+      if (h !== drag.hov) { const o = document.querySelector('.sq.hov'); if (o) o.classList.remove('hov'); drag.hov = h; const n = h && document.querySelector(`.sq[data-sq="${h}"]`); if (n) n.classList.add('hov'); }
+    }
   };
   const up = (ev) => {
     window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
@@ -502,29 +558,54 @@ function startDrag(e, from, p, mode) {
     const to = squareAt(ev.clientX, ev.clientY);
     if (to && to !== from) {
       if (d.mode === 'tele') return teleportTo(from, to);
-      if (d.mode === 'pre') { if (pseudoOk(from, to)) premove = { from, to }; sel = null; return render(); }
-      if (App.state.legal && (App.state.legal[from] || []).includes(to)) return tryMove(from, to);
+      if (d.mode === 'pre') { if (pseudoOk(from, to)) { premove = { from, to }; sfx.premove(); } sel = null; return render(); }
+      if (App.state.legal && (App.state.legal[from] || []).includes(to)) return tryMove(from, to, true);
     }
     render();
   };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
 }
-function tryMove(from, to) {
+function applyMove(fen, from, to, promo) {
+  const grid = parseFen(fen);
+  const at = (sq) => [8 - +sq[1], sq.charCodeAt(0) - 97];
+  const [fr, fc] = at(from), [tr, tc] = at(to);
+  let p = grid[fr][fc]; const target = grid[tr][tc];
+  if (p.toLowerCase() === 'p' && fc !== tc && !target) grid[fr][tc] = null; // al paso
+  if (p.toLowerCase() === 'k' && Math.abs(tc - fc) === 2) { // enroque
+    const rc = tc > fc ? 7 : 0, nc = tc > fc ? 5 : 3; grid[tr][nc] = grid[tr][rc]; grid[tr][rc] = null;
+  }
+  if (p.toLowerCase() === 'p' && (tr === 0 || tr === 7)) { const q = promo || 'q'; p = colorOf(p) === 'w' ? q.toUpperCase() : q; }
+  grid[fr][fc] = null; grid[tr][tc] = p;
+  return grid.map((row) => { let o = '', n = 0; for (const x of row) { if (!x) n++; else { if (n) o += n; n = 0; o += x; } } return o + (n || ''); }).join('/') + ' ' + (colorOf(p) === 'w' ? 'b' : 'w');
+}
+function sendMove(from, to, promo, animate) {
+  const s = App.state, me = App.color, p = pieceAt(from); if (!s || !p) return;
+  const cap = !!pieceAt(to) || (p.toLowerCase() === 'p' && from[0] !== to[0]);
+  const castle = p.toLowerCase() === 'k' && Math.abs(to.charCodeAt(0) - from.charCodeAt(0)) === 2;
+  opt = { fen: applyMove(opt ? opt.fen : s.fen, from, to, promo), from, to };
+  ownLen = s.log.length + 1; sel = null;
+  if (castle) sfx.castle(); else if (promo && /[18]$/.test(to) && p.toLowerCase() === 'p') sfx.promote(); else if (cap) sfx.cap(); else sfx.move();
+  if (clockBase && clockBase.run === me) { const now = performance.now(); clockBase[me] -= now - clockBase.at; clockBase.at = now; clockBase.run = me === 'w' ? 'b' : 'w'; }
+  App.send({ type: 'move', from, to, promotion: promo });
+  render(); if (animate) slide({ from, to });
+  const mine = opt; setTimeout(() => { if (opt === mine) { opt = null; render(); } }, 4000);
+}
+function tryMove(from, to, viaDrag) {
   const p = pieceAt(from);
   sel = null;
   if (p && p.toLowerCase() === 'p' && /[18]$/.test(to)) {
-    if (S.autoq) return App.send({ type: 'move', from, to, promotion: 'q' });
+    if (S.autoq) return sendMove(from, to, 'q', !viaDrag);
     const m = document.createElement('div'); m.className = 'modal';
     const box = document.createElement('div'); box.className = 'promo';
     for (const k of ['q', 'r', 'b', 'n']) {
       const b = document.createElement('button'); b.className = 'p-' + App.color + k.toUpperCase(); b.setAttribute('aria-label', k);
-      b.onclick = () => { m.remove(); App.send({ type: 'move', from, to, promotion: k }); };
+      b.onclick = () => { m.remove(); sendMove(from, to, k, !viaDrag); };
       box.appendChild(b);
     }
     m.onclick = (ev) => { if (ev.target === m) { m.remove(); render(); } };
     m.appendChild(box); document.body.appendChild(m); return;
   }
-  App.send({ type: 'move', from, to });
+  sendMove(from, to, undefined, !viaDrag);
 }
 
 /* ---------- chat ---------- */

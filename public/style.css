@@ -40,9 +40,9 @@ hr{border:0;border-top:1px solid var(--line);margin:.9em 0}
 .clk{font:700 1.5em ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;background:#1f1d1b;color:#bbb;padding:.1em .6em;border-radius:5px;min-width:3.8em;text-align:center}
 .clk.run{background:#fff;color:#262421}.clk.low{background:#b33a34;color:#fff}
 #boardBox{position:relative}
-#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:4px;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 6px 24px #0008}
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1;border-radius:4px;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 6px 24px #0008}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.sq{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;container-type:size}
+.sq{min-width:0;min-height:0;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;container-type:size}
 .sq.l{background:var(--light)}.sq.d{background:var(--dark)}
 .sq.last::before,.sq.sel::before,.sq.chk::before{content:"";position:absolute;inset:0;background:#ffff3380}
 .sq.sel::before{background:#ffff3399}.sq.chk::before{background:radial-gradient(circle,#ff0000dd 0%,#e70000aa 30%,#a9000000 72%)}
@@ -123,3 +123,13 @@ body[data-coords=off] .co{display:none}
 #boardCol.hasEval{padding-left:26px}
 .setrow{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:.45em 0;border-bottom:1px solid var(--line);text-align:left}
 #settings .card{width:min(94vw,380px);max-width:none}
+
+.sq.hov::after{content:"";position:absolute;inset:0;border:.45vmin solid #ffffffcc;box-sizing:border-box;z-index:3;pointer-events:none}
+.gp{display:flex;flex-direction:column}
+#strip{display:none}
+@media(max-width:780px){
+  #strip{display:flex;gap:.7em;overflow-x:auto;white-space:nowrap;background:var(--panel);border-radius:6px;padding:.4em .6em;margin-bottom:.3em;font-size:.85em;scrollbar-width:none}
+  #strip::-webkit-scrollbar{display:none}#strip span{flex:none;color:var(--mut)}#strip button{flex:none;background:none;border:0;color:var(--txt);font-weight:700;padding:0 .15em;border-radius:3px}#strip button.cur{background:#4a5b3a}
+  #status{order:0}#offers{order:1}#oppOff{order:2}.nav{order:3}.acts{order:4}.tb{order:5}.tabs{order:6}#tabMv{order:7}#tabInfo{order:8}
+  #strip .fg{width:1em;height:1em;vertical-align:-.15em}
+}
