@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#312e2b">
+<title>Ajedrez Online</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<div id="banner" class="hidden"></div>
+
+<div id="lobby"><div class="card lob">
+  <div class="logo">♞ <span>Ajedrez</span></div>
+  <h1>Juega al ajedrez online</h1>
+  <label class="lbl" for="name">Tu nombre</label>
+  <input id="name" placeholder="Escribe tu nombre" maxlength="20" autocomplete="nickname">
+  <div id="createRow">
+    <label class="lbl">Rival</label>
+    <div id="modeGrid" class="grid3" style="grid-template-columns:1fr 1fr">
+      <button type="button" class="pill on" data-mode="human"><b>👤 Amigo</b><small>Con código</small></button>
+      <button type="button" class="pill" data-mode="ai"><b>🤖 Computadora</b><small>Stockfish</small></button>
+    </div>
+    <div id="aiLevels" class="hidden"><label class="lbl">Nivel de la computadora</label>
+      <div id="lvlGrid" class="grid3">
+        <button type="button" class="pill" data-lvl="easy"><b>Fácil</b><small>≈ 800</small></button>
+        <button type="button" class="pill on" data-lvl="medium"><b>Medio</b><small>≈ 1200</small></button>
+        <button type="button" class="pill" data-lvl="hard"><b>Difícil</b><small>≈ 1700</small></button>
+        <button type="button" class="pill" data-lvl="expert"><b>Experto</b><small>≈ 2300</small></button>
+        <button type="button" class="pill" data-lvl="max"><b>Máximo</b><small>≈ 3000+</small></button>
+      </div></div>
+    <label class="lbl">Control de tiempo</label>
+    <div id="tcGrid" class="grid3">
+      <button type="button" class="pill" data-tc="1+0"><b>1 min</b><small>Bala</small></button>
+      <button type="button" class="pill" data-tc="3+2"><b>3 | 2</b><small>Blitz</small></button>
+      <button type="button" class="pill" data-tc="5+0"><b>5 min</b><small>Blitz</small></button>
+      <button type="button" class="pill on" data-tc="10+0"><b>10 min</b><small>Rápida</small></button>
+      <button type="button" class="pill" data-tc="15+10"><b>15 | 10</b><small>Rápida</small></button>
+      <button type="button" class="pill" data-tc="none"><b>∞</b><small>Sin reloj</small></button>
+    </div>
+    <label class="lbl">Jugar con</label>
+    <div id="colGrid" class="grid3">
+      <button type="button" class="pill on" data-col="random"><b>🎲</b><small>Al azar</small></button>
+      <button type="button" class="pill" data-col="w"><b>♔</b><small>Blancas</small></button>
+      <button type="button" class="pill" data-col="b"><b>♚</b><small>Negras</small></button>
+    </div>
+    <button id="createBtn" class="btn big">Jugar</button>
+  </div>
+  <div class="or"><span>o entra con un código</span></div>
+  <div class="row"><input id="codeIn" placeholder="CÓDIGO" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="joinBtn" class="btn sec">Entrar</button></div>
+  <div class="err" id="lobbyErr" role="alert"></div>
+</div></div>
+
+<div id="game" class="hidden">
+  <div id="boardCol">
+    <div id="strip"></div>
+    <div class="pl" id="topPl"></div>
+    <div id="boardBox"><div id="evalBar" class="hidden"><div id="evalFill"></div><span id="evalNum"></span></div><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
+    <div class="pl" id="botPl"></div>
+  </div>
+  <div id="side">
+    <div class="card gp">
+      <div class="tb">
+        <button class="tbb" id="tbNew"><i>➕</i><span>Nueva partida</span></button>
+        <button class="tbb" id="tbInv"><i>🔗</i><span>Invitar</span></button>
+        <button class="tbb" id="tbAna" disabled><i>📊</i><span>Análisis</span></button>
+        <button class="tbb" id="tbSet"><i>⚙️</i><span>Ajustes</span></button>
+      </div>
+      <div class="tabs"><button class="tab on" data-tab="mv">Movimientos</button><button class="tab" data-tab="info">Información</button></div>
+      <div id="tabMv"><div id="opening"></div><div id="moves"></div></div>
+      <div id="tabInfo" class="hidden"></div>
+      <div id="status" aria-live="polite"></div>
+      <div id="offers" class="hidden"><span id="offerTxt"></span><span><button class="btn sm" id="offYes">Aceptar</button> <button class="btn sec sm" id="offNo">Rechazar</button></span></div>
+      <div id="oppOff" class="hidden"><span id="oppOffTxt"></span> <button class="btn sm" id="claimBtn">Reclamar victoria</button></div>
+      <div class="nav"><button class="ib" id="nFirst" title="Inicio">⏮</button><button class="ib" id="nPrev" title="Anterior">◀</button><button class="ib" id="nNext" title="Siguiente">▶</button><button class="ib" id="nLast" title="Actual">⏭</button></div>
+      <div class="acts">
+        <button class="ib txt" id="drawBtn" title="Ofrecer tablas">½ Tablas</button>
+        <button class="ib txt" id="tbkBtn" title="Pedir deshacer tu última jugada">↶ Deshacer</button>
+        <button class="ib txt" id="resignBtn" title="Abandonar">🏳 Abandonar</button>
+        <button class="ib" id="flipBtn" title="Girar tablero">⟲</button>
+        <button class="ib txt" id="leaveBtn">Salir</button>
+      </div>
+    </div>
+    <div class="card" id="chatCard">
+      <div id="chatHead"><span>💬 Chat <em id="unread" class="hidden"></em></span><span id="chev">▾</span></div>
+      <div id="chatBody">
+        <div class="ctrl"><button id="micBtn" class="btn sec sm">🎤 Activar voz</button><button id="muteBtn" class="btn sec sm hidden">Silenciar</button><span id="voiceState"></span></div>
+        <audio id="remoteAudio" autoplay playsinline></audio>
+        <div id="chatLog" aria-live="polite"></div>
+        <form id="chatForm"><input id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button class="btn sm">Enviar</button></form>
+      </div>
+    </div>
+    
+  </div>
+</div>
+<div id="over" class="modal hidden"><div class="card"><h2 id="overTitle"></h2><p id="overText"></p>
+  <div class="ctrl" style="justify-content:center"><button class="btn" id="rematchBtn">Revancha</button><button class="btn sec" id="overClose">Cerrar</button></div></div></div>
+<script src="/game.js"></script>
+
+</body></html>
